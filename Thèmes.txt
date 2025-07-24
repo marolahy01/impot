@@ -1,0 +1,493 @@
+Conception et réalisation du système pour le déclaration de l'ISI. Central fiscal A
+
+
+databasecommande:    sudo -u postgres psql
+
+sudo systemctl restart postgresql
+psql -U marolahy -d impotdb
+
+
+
+Fonctionnalités clés pour un système de déclaration de l’ISI
+1. Gestion des utilisateurs
+
+    Authentification et autorisation (connexion sécurisée)
+
+    Profils utilisateurs (contribuables, agents fiscaux, administrateurs)
+
+    Gestion des rôles et permissions (accès différencié selon profil)
+
+2. Gestion des entreprises/contribuables
+
+    Enregistrement des entreprises
+
+    Gestion des données fiscales des entreprises (identifiants fiscaux, activité, adresse, etc.)
+
+    Historique des déclarations
+
+3. Saisie et gestion des déclarations ISI
+
+    Formulaire de déclaration ISI conforme aux exigences fiscales
+
+    Validation des champs et contrôle de cohérence (ex : chiffres négatifs, totaux, règles fiscales)
+
+    Possibilité de sauvegarder une déclaration en brouillon avant soumission
+
+    Modification / mise à jour des déclarations avant la date limite
+
+4. Calcul automatique de l’impôt
+
+    Calcul automatique de l’ISI dû selon les règles en vigueur (taux, déductions, exonérations)
+
+    Simulation d’impôt pour informer l’utilisateur avant validation
+
+5. Transmission des déclarations
+
+    Soumission électronique sécurisée des déclarations vers le système central fiscal
+
+    Accusé de réception électronique (preuve de dépôt)
+
+6. Gestion des paiements
+
+    Intégration d’un module pour le paiement électronique (si applicable)
+
+    Suivi des paiements et relances automatiques pour les impayés
+
+7. Suivi et gestion des dossiers fiscaux
+
+    Consultation des déclarations passées
+
+    Statut des déclarations (en cours, validée, rejetée)
+
+    Gestion des rejets et corrections
+
+    Historique des échanges entre contribuables et services fiscaux
+
+8. Interface pour les agents fiscaux
+
+    Validation et contrôle des déclarations reçues
+
+    Consultation des dossiers et historiques
+
+    Gestion des relances, audits et notifications
+
+9. Reporting et statistiques
+
+    Génération de rapports synthétiques sur les déclarations, montants collectés, taux de conformité, etc.
+
+    Export des données (Excel, PDF)
+
+10. Notifications et alertes
+
+    Alertes pour les échéances de déclaration
+
+    Notifications de rejet ou demande de complément
+
+    Rappels de paiement
+
+11. Sécurité et confidentialité
+
+    Chiffrement des données sensibles
+
+    Journalisation des accès et actions
+
+    Sauvegarde et restauration des données
+
+12. Interface web responsive
+
+    Accessibilité sur ordinateurs, tablettes et smartphones
+
+    Multilingue si nécessaire
+
+
+
+
+
+Fonctionnalités adaptées au contexte malgache pour la déclaration ISI
+1. Prise en compte de la réglementation fiscale malgache
+
+    Respect des codes fiscaux malgaches (par ex. Code Général des Impôts de Madagascar)
+
+    Intégration des règles spécifiques à l’ISI malgache (taux d’imposition, exonérations sectorielles, régimes fiscaux spéciaux)
+
+    Intégration des éventuelles déclarations complémentaires liées à l’ISI (ex : TVA, retenue à la source)
+
+2. Gestion des identifiants fiscaux malgaches
+
+    Utilisation du NIF (Numéro d’Identification Fiscale) obligatoire pour toutes les entreprises
+
+    Validation du NIF au moment de l’inscription ou de la déclaration
+
+3. Interface multilingue (français et malgache)
+
+    Permettre l’utilisation en français (langue officielle de l’administration fiscale) et potentiellement en malgache pour faciliter l’accès
+
+4. Adaptation aux moyens de connexion locaux
+
+    Interface légère et responsive pour fonctionner même avec des connexions Internet lentes ou instables
+
+    Possibilité de sauvegarder localement ou offline (ex : brouillon) avant soumission en ligne
+
+5. Interaction avec la Direction Générale des Impôts (DGI)
+
+    Interface de transmission des déclarations vers le système central DGI si disponible (API ou portail)
+
+    Gestion des accusés de réception électroniques conformes aux normes malgaches
+
+6. Gestion des échéances spécifiques
+
+    Rappels des dates de dépôt de déclaration ISI au Madagascar (exemple : déclaration annuelle au plus tard le 30 avril)
+
+    Alertes pour retard de déclaration ou paiement
+
+7. Gestion des pénalités et amendes
+
+    Calcul automatique des pénalités en cas de retard ou de non-conformité selon les règles malgaches
+
+    Intégration des sanctions en cas d’erreur ou omission dans la déclaration
+
+8. Support administratif et juridique local
+
+    Modules d’aide contextuelle intégrant la législation malgache
+
+    Possibilité d’intégrer des documents officiels malgaches (bulletins officiels, circulaires fiscales)
+
+9. Paiement en ligne adapté aux banques locales
+
+    Intégration de solutions de paiement compatibles avec les banques et systèmes de paiement mobile à Madagascar (ex : Orange Money, Mvola)
+
+    Suivi des paiements réalisés via ces canaux
+    
+    
+    
+    
+    Détail des pages frontend du système de déclaration ISI
+1. Page de connexion (Login)
+
+    Objectif : Permettre à l’utilisateur de se connecter au système de manière sécurisée.
+
+    Fonctionnalités :
+
+        Formulaire avec champs email/NIF + mot de passe.
+
+        Bouton "Connexion".
+
+        Lien vers "Mot de passe oublié ?".
+
+        Option de sélection de langue (français / malgache).
+
+        Gestion des erreurs (mauvais identifiants, compte bloqué).
+
+    Éléments clés :
+
+        Logo du Centre Fiscal ou de l’entreprise.
+
+        Messages d’erreur clairs.
+
+        Footer avec liens vers mentions légales, contact.
+
+2. Page d’inscription / création de compte
+
+    Objectif : Permettre à une nouvelle entreprise ou utilisateur de s’enregistrer.
+
+    Fonctionnalités :
+
+        Formulaire de saisie des informations : Nom entreprise, NIF, adresse, téléphone, email, mot de passe, confirmation mot de passe.
+
+        Validation en temps réel des champs.
+
+        Acceptation des conditions générales.
+
+        Envoi d’un email de confirmation (si applicable).
+
+    Éléments clés :
+
+        Instructions claires sur les données à fournir.
+
+        Message de succès après inscription.
+
+3. Page tableau de bord (Dashboard)
+
+    Objectif : Offrir une vue synthétique de la situation fiscale et accès rapide aux fonctions principales.
+
+    Fonctionnalités :
+
+        Récapitulatif des déclarations en cours, validées, rejetées.
+
+        Alertes sur les échéances à venir.
+
+        Statut des paiements.
+
+        Liens rapides : Nouvelle déclaration, Historique, Profil.
+
+        Graphiques simples (ex : montant ISI payé par année).
+
+    Éléments clés :
+
+        Barre de navigation principale.
+
+        Section alertes / notifications.
+
+        Widget calendrier avec dates clés.
+
+4. Page formulaire de déclaration ISI
+
+    Objectif : Permettre la saisie complète et conforme des données pour la déclaration.
+
+    Fonctionnalités :
+
+        Formulaire multi-sections (ex : informations générales, chiffres d’affaires, charges, calculs).
+
+        Validation en temps réel.
+
+        Aide contextuelle sur chaque champ (tooltips).
+
+        Sauvegarde automatique et bouton "Enregistrer brouillon".
+
+        Calcul automatique du montant de l’impôt affiché dynamiquement.
+
+        Bouton "Soumettre la déclaration".
+
+    Éléments clés :
+
+        Indication claire des champs obligatoires.
+
+        Progression (ex : barre de progression).
+
+        Messages d’erreur / confirmation.
+
+5. Page consultation des déclarations
+
+    Objectif : Visualiser l’historique et détails des déclarations effectuées.
+
+    Fonctionnalités :
+
+        Liste paginée des déclarations (année, statut, date soumission).
+
+        Filtres (par année, statut, montant).
+
+        Recherche par mots-clés (NIF, nom).
+
+        Visualisation détaillée au clic (montants, dates, documents).
+
+        Téléchargement PDF des déclarations et accusés de réception.
+
+        Bouton "Modifier" si la déclaration est modifiable.
+
+    Éléments clés :
+
+        Tableau clair avec colonnes triables.
+
+        Statuts colorés (validé, en cours, rejeté).
+
+6. Page profil utilisateur
+
+    Objectif : Gérer les informations personnelles et paramètres du compte.
+
+    Fonctionnalités :
+
+        Visualisation et modification des informations personnelles (nom, email, téléphone).
+
+        Changement de mot de passe.
+
+        Gestion des préférences (notifications, langue).
+
+    Éléments clés :
+
+        Formulaire simple et sécurisé.
+
+        Boutons "Enregistrer" et "Annuler".
+
+7. Page paiement
+
+    Objectif : Permettre à l’utilisateur de régler l’ISI dû via des moyens de paiement locaux.
+
+    Fonctionnalités :
+
+        Récapitulatif du montant dû.
+
+        Choix du mode de paiement (Orange Money, Mvola, virement bancaire).
+
+        Intégration API paiement / génération QR code.
+
+        Confirmation et suivi du paiement.
+
+        Historique des paiements réalisés.
+
+    Éléments clés :
+
+        Messages clairs sur les étapes.
+
+        Bouton "Payer maintenant".
+
+        Statut du paiement en temps réel.
+
+8. Page notifications / alertes
+
+    Objectif : Afficher toutes les notifications liées aux déclarations, paiements, échéances.
+
+    Fonctionnalités :
+
+        Liste chronologique des notifications.
+
+        Filtres par type (alerte, info, rappel).
+
+        Marquer comme lu / non lu.
+
+    Éléments clés :
+
+        Icônes distinctives par type de notification.
+
+        Possibilité de cliquer pour aller à la page concernée.
+
+9. Page support / aide
+
+    Objectif : Fournir assistance et informations aux utilisateurs.
+
+    Fonctionnalités :
+
+        FAQ organisée par thème.
+
+        Guides d’utilisation (texte, vidéo).
+
+        Formulaire de contact ou chat en direct (si disponible).
+
+    Éléments clés :
+
+        Moteur de recherche dans la FAQ.
+
+        Liens vers documents officiels.
+
+10. Page erreur / accès refusé
+
+    Objectif : Informer l’utilisateur en cas de problème (accès non autorisé, page inexistante).
+
+    Fonctionnalités :
+
+        Message d’erreur clair.
+
+        Bouton retour à la page précédente ou au tableau de bord.
+
+    Éléments clés :
+
+        Design simple et rassurant.
+
+Schéma possible de navigation
+
+Login -> Dashboard
+  ├── Nouvelle déclaration -> Formulaire déclaration
+  ├── Historique déclarations -> Consultation déclarations
+  ├── Paiement -> Paiement
+  ├── Profil -> Page profil
+  ├── Notifications -> Notifications
+  └── Support -> Support / Aide
+
+
+
+Fonctionnalités Backend pour le système de déclaration ISI
+1. Gestion des utilisateurs et authentification
+
+    Création, lecture, mise à jour, suppression (CRUD) des utilisateurs (entreprises, agents fiscaux, administrateurs)
+
+    Gestion des rôles et permissions (ex : rôle contribuable, agent_fiscal, admin)
+
+    Authentification sécurisée (ex : JWT, OAuth)
+
+    Gestion des sessions et renouvellement de tokens
+
+    Gestion de la récupération de mot de passe (mail avec token sécurisé)
+
+2. Gestion des entreprises et profils fiscaux
+
+    CRUD des profils entreprises (NIF, nom, adresse, activité, contacts)
+
+    Validation des données selon les normes fiscales malgaches (ex : format NIF)
+
+    Stockage sécurisé des informations sensibles
+
+3. Gestion des déclarations ISI
+
+    CRUD des déclarations avec statut (brouillon, soumise, validée, rejetée)
+
+    Validation métier des déclarations (contrôles sur les chiffres, cohérence)
+
+    Calcul automatique de l’ISI basé sur les règles fiscales malgaches
+
+    Historisation des modifications (logs)
+
+    Gestion des versions de déclarations (modification après rejet)
+
+4. Transmission des déclarations
+
+    API ou connecteur pour envoyer les déclarations au système central DGI (Direction Générale des Impôts)
+
+    Gestion des accusés de réception et suivi du traitement
+
+5. Gestion des paiements
+
+    Intégration avec systèmes de paiement locaux (Orange Money, Mvola, banques)
+
+    Enregistrement des paiements, suivi des statuts (payé, en attente, rejeté)
+
+    Génération de reçus électroniques
+
+    Relance automatique en cas de non-paiement
+
+6. Gestion des notifications
+
+    Envoi d’emails ou SMS pour rappels d’échéances, alertes, confirmations
+
+    Gestion des notifications push (si interface mobile)
+
+    Historique des notifications envoyées
+
+7. Administration et gestion des agents fiscaux
+
+    CRUD des agents fiscaux
+
+    Attribution des dossiers à des agents
+
+    Outils de contrôle et validation des déclarations
+
+    Gestion des rejets et demandes de correction
+
+8. Reporting et statistiques
+
+    Génération de rapports agrégés (par entreprise, secteur, période)
+
+    Export des données en formats standards (CSV, PDF)
+
+    API pour extraction de données à usage analytique
+
+9. Sécurité et conformité
+
+    Chiffrement des données sensibles (base, backups)
+
+    Journalisation complète des accès et actions (audit trail)
+
+    Protection contre attaques courantes (injections, CSRF, etc.)
+
+    Gestion des sauvegardes et restauration
+
+10. API RESTful / GraphQL
+
+    Endpoints sécurisés pour toutes les opérations (utilisateurs, déclarations, paiements)
+
+    Documentation API (Swagger / OpenAPI)
+
+    Versionning des API
+
+11. Gestion multilingue
+
+    Support des messages d’erreur, validations, notifications en français et malgache
+
+    Configuration linguistique par utilisateur
+
+
+
+
+
+
+
+
+
