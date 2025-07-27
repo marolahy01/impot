@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FaEnvelope } from 'react-icons/fa';
+import { FaPhone } from 'react-icons/fa';
 import ReCAPTCHA from 'react-google-recaptcha';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -11,26 +11,35 @@ const ForgotPassword = ({ setLanguage, language }) => {
   const [identifier, setIdentifier] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
   const [recaptchaToken, setRecaptchaToken] = useState(null);
   const navigate = useNavigate();
 
-  const handleForgotPassword = (e) => {
+  const handleForgotPassword = async (e) => {
     e.preventDefault();
     setError('');
     setSuccess('');
+    setIsLoading(true);
 
     if (!recaptchaToken) {
       setError(translations[language].recaptchaError);
+      setIsLoading(false);
     } else if (!identifier) {
       setError(translations[language].fillIdentifier);
+      setIsLoading(false);
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier) && !/^\d{12}$/.test(identifier)) {
       setError(translations[language].invalidIdentifier);
+      setIsLoading(false);
     } else {
-      setSuccess(translations[language].resetSuccess);
+      // Simulate API call
       setTimeout(() => {
-        setSuccess('');
-        navigate('/login');
-      }, 2000);
+        setSuccess(translations[language].resetSuccess);
+        setIsLoading(false);
+        setTimeout(() => {
+          setSuccess('');
+          navigate('/login');
+        }, 2000);
+      }, 1000);
     }
   };
 
@@ -58,78 +67,86 @@ const ForgotPassword = ({ setLanguage, language }) => {
   };
 
   return (
-    <motion.div
-      className="container"
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5 }}
-    >
-      <div className="logo" aria-label="Logo" />
-      <h2>{translations[language].forgot}</h2>
-      <form onSubmit={handleForgotPassword}>
-        <div className="input-group">
-          <FaEnvelope className="input-icon" />
-          <input
-            type="text"
-            value={identifier}
-            onChange={(e) => setIdentifier(e.target.value)}
-            placeholder={translations[language].identifier}
-            className={
-              identifier && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier) && !/^\d{12}$/.test(identifier)
-                ? 'error-border'
-                : ''
-            }
-            aria-label="Email ou NIF"
-          />
-        </div>
-        <div className="recaptcha">
-          <ReCAPTCHA
-            sitekey={process.env.REACT_APP_RECAPTCHA_SITE_KEY || 'YOUR_RECAPTCHA_SITE_KEY'}
-            onChange={(token) => setRecaptchaToken(token)}
-          />
-        </div>
-        {error && (
-          <motion.p
-            className="error"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.3 }}
+    <div className="app-container">
+      <motion.div
+        className="container"
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5 }}
+      >
+        <div className="logo" aria-label="Logo" />
+        <LanguageSelector language={language} setLanguage={setLanguage} />
+        <h2>{translations[language].forgot}</h2>
+        <form onSubmit={handleForgotPassword}>
+          <div className="input-group">
+            <FaPhone className="input-icon" />
+            <input
+              type="text"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              placeholder={translations[language].identifier}
+              className={
+                identifier && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier) && !/^\d{12}$/.test(identifier) && error
+                  ? 'error-border'
+                  : ''
+              }
+              aria-label="Email ou NIF"
+              autoComplete="email"
+            />
+          </div>
+          <div className="recaptcha">
+            <ReCAPTCHA
+              sitekey={process.env.REACT_APP_RECAPTCHA_KEY || 'YOUR_RECAPTCHA_SITE_KEY'}
+              onChange={(token) => setRecaptchaToken(token)}
+            />
+          </div>
+          {error && (
+            <motion.p
+              className="error"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.3 }}
+              role="alert"
+            >
+              {error}
+            </motion.p>
+          )}
+          {success && (
+            <motion.p
+              className="success"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.3 }}
+              role="alert"
+            >
+              {success}
+            </motion.p>
+          )}
+          <motion.button
+            type="submit"
+            disabled={isLoading}
+            className={isLoading ? 'loading' : ''}
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
           >
-            {error}
-          </motion.p>
-        )}
-        {success && (
-          <motion.p
-            className="success"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.3 }}
-          >
-            {success}
-          </motion.p>
-        )}
-        <motion.button
-          type="submit"
-          whileHover={{ scale: 1.05 }}
-          whileTap={{ scale: 0.95 }}
-        >
-          {translations[language].submit}
-        </motion.button>
-      </form>
-      <div className="navigation-buttons">
-        <motion.button
-          type="button"
-          className="back-button"
-          onClick={() => navigate('/login')}
-          whileHover={{ scale: 1.05 }}
-          whileTap={{ scale: 0.95 }}
-        >
-          {translations[language].backToLogin}
-        </motion.button>
-      </div>
-      <LanguageSelector language={language} setLanguage={setLanguage} />
+            {isLoading ? 'Chargement...' : translations[language].submit}
+          </motion.button>
+          <div className="navigation-buttons">
+            <motion.button
+              type="button"
+              className="back-button login-link"
+              onClick={() => navigate('/login')}
+              disabled={isLoading}
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.95 }}
+            >
+              {translations[language].backToLogin}
+            </motion.button>
+          </div>
+        </form>
+      </motion.div>
       <Footer />
-    </motion.div>
+    </div>
   );
 };
 

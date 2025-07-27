@@ -12,19 +12,19 @@ const Footer = () => (
     <p>
       © {new Date().getFullYear()} DGI -{' '}
       <motion.a
-        href="#"
+        href="/legal"
         className="footer-link"
-        whileHover={{ color: '#0066cc', textDecoration: 'underline' }}
-        onClick={(e) => e.preventDefault()}
+        whileHover={{ color: '#e60000' }}
+        transition={{ duration: 0.3 }}
       >
         Mentions légales
       </motion.a>{' '}
       |{' '}
       <motion.a
-        href="#"
+        href="/contact"
         className="footer-link"
-        whileHover={{ color: '#0066cc', textDecoration: 'underline' }}
-        onClick={(e) => e.preventDefault()}
+        whileHover={{ color: '#e60000' }}
+        transition={{ duration: 0.3 }}
       >
         Contact
       </motion.a>
