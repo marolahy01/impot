@@ -1,0 +1,512 @@
+/* Base colors from the image */
+:root {
+  --primary-green: #00cc00;
+  --secondary-red: #ff3333;
+  --text-white: #ffffff;
+  --background-gray: #4a5d6e;
+  --light-gray: #e0e0e0;
+  --accent-blue: #1e90ff; /* Added for variety */
+}
+
+/* Global styles */
+body {
+  margin: 0;
+  font-family: 'Roboto Condensed', Arial, sans-serif;
+  background-color: var(--background-gray);
+  color: var(--text-white);
+  overflow-x: hidden;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+}
+
+.app-container, .form-container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  width: 75vh;
+  position: relative;
+}
+
+.container {
+  background: rgba(255, 255, 255, 0.1);
+  padding: 1.8rem 2.5rem; /* Slightly increased for balance */
+  border-radius: 14px; /* Softer edges */
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4); /* Enhanced shadow */
+  text-align: center;
+  width: 100%;
+  max-width: 700px; /* Slightly wider */
+  height: auto;
+  min-height: 440px; /* Adjusted */
+  border: 2px solid rgba(0, 204, 0, 0.25); /* Lighter border */
+  clip-path: polygon(10% 0%, 90% 0%, 100% 25%, 100% 75%, 90% 100%, 10% 100%, 0% 75%, 0% 25%);
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.container:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 35px rgba(0, 204, 0, 0.2); /* Enhanced hover effect */
+}
+
+.container::after {
+  content: '';
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  right: -6px;
+  bottom: -6px;
+  background: linear-gradient(45deg, rgba(0, 204, 0, 0.15), transparent); /* Lighter gradient */
+  z-index: -1;
+  border-radius: 12px;
+  animation: slideGlow 4s infinite linear; /* Faster animation */
+}
+
+/* Top Section Alignment */
+.top-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  margin-bottom: 1.5rem;
+}
+
+.summary-section {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  margin-bottom: 1rem; /* Reduced to align with other elements */
+  background: rgba(255, 255, 255, 0.12);
+  padding: 0.8rem;
+  border-radius: 8px;
+  border: 1px solid rgba(0, 204, 0, 0.2);
+}
+
+.summary-left, .summary-right {
+  flex: 1;
+  padding: 0 0.6rem;
+  font-size: 0.95rem; /* Slightly larger */
+  line-height: 1.3;
+  color: var(--text-white);
+  text-align: left;
+}
+
+.summary-left {
+  border-right: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.logo {
+  background: url('./Logo.png') no-repeat center;
+  background-size: contain;
+  height: 70px; /* Slightly larger */
+  width: 150px;
+  margin: 0 auto 1rem; /* Centered with consistent margin */
+  transition: transform 0.4s ease;
+}
+
+.container:hover .logo {
+  transform: rotate(5deg) scale(1.15);
+}
+
+h2 {
+  color: var(--text-white);
+  margin: 0 0 1.5rem;
+  font-size: 2.2rem; /* Larger for impact */
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1.2px; /* Adjusted for readability */
+  position: relative;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); /* Subtle shadow */
+  align-self: center; /* Centers the title */
+}
+
+h2::after {
+  content: '';
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 30%;
+  height: 3px; /* Thicker underline */
+  background: var(--primary-green);
+  transition: width 0.3s ease, background 0.3s ease;
+}
+
+.container:hover h2::after {
+  width: 50%;
+  background: var(--accent-blue); /* Color change on hover */
+}
+
+/* Form and input styles */
+form {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+form.register-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 15px; /* Increased for better spacing and alignment */
+  width: 100%;
+  height: auto;
+  align-items: flex-start; /* Ensures vertical alignment starts at the top */
+  padding-top: 0; /* Removed any inherited padding to align with summary */
+}
+
+.input-group {
+  position: relative;
+  margin-bottom: 1.2rem; /* Adjusted for consistent spacing */
+  width: 100%;
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start; /* Aligns content to the start */
+}
+
+input, select {
+  width: 100%;
+  padding: 0.6rem 1.2rem; /* Slightly increased */
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 7px; /* Softer edges */
+  background: var(--light-gray);
+  color: #333;
+  font-size: 1.05rem; /* Slightly larger */
+  transition: border-color 0.3s ease, transform 0.2s ease, box-shadow 0.2s ease;
+  height: 36px; /* Adjusted */
+  box-sizing: border-box; /* Ensures padding doesn't affect width */
+}
+
+input:focus {
+  outline: none;
+  border-color: var(--accent-blue); /* Changed to accent blue */
+  transform: translateY(-2px);
+  box-shadow: 0 0 6px rgba(30, 144, 255, 0.4); /* Matching accent blue */
+}
+
+input.error-border {
+  border-color: var(--secondary-red);
+  animation: shakeError 0.4s;
+}
+
+.input-icon, .account-icon, .password-icon, .individual-icon {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--primary-green);
+  transition: color 0.3s ease;
+}
+
+.input-icon {
+  left: 12px;
+}
+
+input:focus + .input-icon {
+  color: var(--accent-blue);
+}
+
+.password-icon {
+  right: 12px;
+  left: auto;
+}
+
+.account-icon {
+  left: 12px;
+}
+
+.individual-icon {
+  right: 12px;
+  left: auto;
+}
+
+.account-type-wrapper {
+  position: relative;
+  width: 100%;
+}
+
+.account-type-select {
+  width: 100%;
+  padding: 0.6rem 3rem; /* Adjusted for icons */
+  appearance: none;
+  background: var(--light-gray);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 7px;
+  height: 40px;
+  font-size: 1.05rem;
+}
+
+button {
+  width: 100%;
+  padding: 0.6rem;
+  border: none;
+  border-radius: 7px;
+  background: var(--primary-green);
+  color: var(--text-white);
+  font-size: 1.15rem;
+  cursor: pointer;
+  transition: background 0.3s ease, box-shadow 0.3s ease, transform 0.2s ease;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+}
+
+button:hover {
+  background: var(--accent-blue);
+  box-shadow: 0 5px 15px rgba(30, 144, 255, 0.4);
+  transform: translateY(-2px);
+}
+
+button:active {
+  transform: scale(0.97);
+}
+
+.forgot-link, .register-link , .login-{
+  background: none;
+  color: var(--secondary-red);
+  text-decoration: none;
+  font-size: 0.95rem;
+  transition: color 0.3s ease, text-shadow 0.3s ease;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0;
+}
+
+.forgot-link:hover, .register-link:hover {
+  color: #e60000; /* Darker red */
+  text-shadow: 0 0 5px rgba(255, 51, 51, 0.7);
+}
+
+/* Error and success messages */
+.error, .success {
+  margin: 0;
+  font-size: 0.95rem;
+  transition: opacity 0.3s ease, color 0.3s ease;
+  padding: 0.6rem;
+  grid-column: span 2;
+  border-radius: 5px;
+}
+
+.success {
+  color: var(--primary-green);
+  background: rgba(0, 204, 0, 0.1);
+  animation: fadeInSuccess 0.5s;
+}
+
+.error {
+  color: var(--secondary-red);
+  background: rgba(255, 51, 51, 0.1);
+}
+
+/* Navigation and links */
+.navigation-buttons, .links-group {
+  display: flex;
+  justify-content: center;
+  margin-top: 1rem;
+  gap: 1rem;
+  grid-column: span 2;
+}
+
+.links-group button {
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+/* Footer styles */
+.footer-text {
+  margin-top: 1.2rem;
+  font-size: 0.85rem;
+  color: var(--text-white);
+  opacity: 0.9;
+}
+
+.footer {
+  position: fixed;
+  bottom: 1.5rem;
+  width: 100%;
+  text-align: center;
+  padding: 0.8rem;
+  background: rgba(0, 0, 0, 0.5);
+  border-radius: 6px;
+  backdrop-filter: blur(7px);
+}
+
+.footer p {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.footer-link {
+  color: var(--text-white);
+  text-decoration: none;
+  transition: color 0.3s ease;
+}
+
+.footer-link:hover {
+  color: var(--accent-blue);
+}
+
+/* Language selector */
+.language-select {
+  padding: 0.6rem 1.2rem;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: var(--light-gray);
+  color: #333;
+  font-size: 1.05rem;
+  cursor: pointer;
+  transition: border-color 0.3s ease, transform 0.2s ease, box-shadow 0.2s ease;
+  grid-column: span 2;
+  height: 40px;
+}
+
+.language-select:focus {
+  outline: none;
+  border-color: var(--accent-blue);
+  transform: translateY(-2px);
+  box-shadow: 0 0 6px rgba(30, 144, 255, 0.4);
+}
+
+/* Terms and ReCAPTCHA */
+.terms-group {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-size: 0.7rem;
+  grid-column: span 2;
+}
+
+.terms-link {
+  color: var(--accent-blue);
+  text-decoration: none;
+}
+#terms{
+  height: 20px;
+}
+.terms-link:hover {
+  text-decoration: underline;
+  color: var(--primary-green);
+}
+
+.recaptcha {
+  margin: 1rem 0;
+  grid-column: span 2;
+}
+
+/* Two-Column Layout for Register */
+form.register-form .input-group:nth-child(1), /* Account Type */
+form.register-form .input-group:nth-child(2), /* Name */
+form.register-form .input-group:nth-child(3), /* NIF (if enterprise) */
+form.register-form .input-group:nth-child(4) /* Address */ {
+  grid-column: 1 / 2;
+  align-self: flex-start;
+  padding-right: 5px; /* Slight padding to balance alignment */
+}
+
+form.register-form .input-group:nth-child(5), /* Phone */
+form.register-form .input-group:nth-child(6), /* Email */
+form.register-form .input-group:nth-child(7), /* Password */
+form.register-form .input-group:nth-child(8) /* Confirm Password */ {
+  grid-column: 2 / 3;
+  align-self: flex-start;
+  padding-left: 5px; /* Slight padding to balance alignment */
+}
+
+/* Responsive design */
+@media (max-width: 768px) {
+  .container {
+    max-width: 600px;
+    min-height: 360px;
+    padding: 1.5rem 2rem;
+  }
+
+  .top-section {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .summary-section {
+    flex-direction: column;
+    gap: 0.8rem;
+    width: 100%;
+  }
+
+  .summary-left {
+    border-right: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+  }
+
+  form.register-form {
+    grid-template-columns: 1fr;
+  }
+
+  form.register-form .input-group {
+    grid-column: auto;
+    padding-right: 0;
+    padding-left: 0;
+  }
+
+  .terms-group, .recaptcha, .error, .success, button, .links-group, .language-select {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 480px) {
+  .container {
+    padding: 1.2rem 1.4rem;
+    margin: 0 0.2rem;
+    min-height: 300px;
+    max-width: 90%;
+  }
+
+  input, select, button, .language-select {
+    font-size: 0.9rem;
+    height: 32px;
+  }
+
+  .logo {
+    height: 70px;
+    width: 70px;
+  }
+
+  h2 {
+    font-size: 1.7rem;
+  }
+
+  .navigation-buttons, .links-group {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .summary-section {
+    padding: 0.6rem;
+  }
+}
+
+/* Animations */
+@keyframes slideGlow {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+@keyframes shakeError {
+  0% { transform: translateX(0); }
+  25% { transform: translateX(-3px); }
+  50% { transform: translateX(3px); }
+  75% { transform: translateX(-3px); }
+  100% { transform: translateX(0); }
+}
+
+@keyframes fadeInSuccess {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
