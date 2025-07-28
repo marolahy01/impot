@@ -82,11 +82,10 @@ const Login = ({ setLanguage, language }) => {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5 }}
       >
-        
-        <div className="logo" aria-label="Logo" />
         <div className="language-selector-wrapper">
           <LanguageSelector language={language} setLanguage={setLanguage} />
         </div>
+        <div className="logo" aria-label="Logo" />
         <h2>{translations[language].login}</h2>
         <form onSubmit={handleLogin}>
           <div className="input-group">

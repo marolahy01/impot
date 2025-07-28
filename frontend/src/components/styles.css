@@ -18,13 +18,100 @@
 }
 
 body {
-  background-color: var(--background-gray);
+  background: var(--background-gray);
   color: var(--text-white);
   overflow-x: hidden;
   display: flex;
   justify-content: center;
   align-items: center;
   min-height: 100vh;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Animated background pieces */
+body::before {
+  content: '';
+  position: absolute;
+  width: 100px;
+  height: 100px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 50%;
+  animation: float 15s infinite linear;
+  top: 10%;
+  left: 10%;
+  animation-delay: 0s;
+  z-index: -1;
+}
+
+body::after {
+  content: '';
+  position: absolute;
+  width: 80px;
+  height: 80px;
+  background: rgba(0, 204, 0, 0.15);
+  border-radius: 50%;
+  animation: float 20s infinite linear;
+  bottom: 20%;
+  right: 15%;
+  animation-delay: 5s;
+  z-index: -1;
+}
+
+body::nth-child(3) {
+  content: '';
+  position: absolute;
+  width: 60px;
+  height: 60px;
+  background: rgba(30, 144, 255, 0.1);
+  border-radius: 50%;
+  animation: float 18s infinite linear;
+  top: 70%;
+  left: 20%;
+  animation-delay: 2s;
+  z-index: -1;
+}
+
+body::nth-child(4) {
+  content: '';
+  position: absolute;
+  width: 120px;
+  height: 120px;
+  background: rgba(255, 98, 0, 0.15);
+  border-radius: 50%;
+  animation: float 25s infinite linear;
+  bottom: 10%;
+  right: 10%;
+  animation-delay: 8s;
+  z-index: -1;
+}
+
+body::nth-child(5) {
+  content: '';
+  position: absolute;
+  width: 90px;
+  height: 90px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 50%;
+  animation: float 22s infinite linear;
+  top: 30%;
+  left: 60%;
+  animation-delay: 4s;
+  z-index: -1;
+}
+
+body::nth-child(6) {
+  content: '';
+  position: absolute;
+  width: 70px;
+  height: 70px;
+  background: rgba(0, 204, 0, 0.15);
+  border-radius: 50%;
+  animation: float 17s infinite linear;
+  bottom: 40%;
+  left: 40%;
+  animation-delay: 10s;
+  z-index: -1;
 }
 
 /* App and form containers */

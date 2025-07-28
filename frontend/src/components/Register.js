@@ -6,7 +6,7 @@ import Footer from './Footer';
 import LanguageSelector from './LanguageSelector';
 import './styles.css';
 
-const Register = () => {
+const Register = ({ language, setLanguage }) => {
   const [accountType, setAccountType] = useState('enterprise');
   const [name, setName] = useState('');
   const [nif, setNif] = useState('');
@@ -21,7 +21,6 @@ const Register = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [shake, setShake] = useState(false);
   const [recaptchaToken, setRecaptchaToken] = useState(null);
-  const [language, setLanguage] = useState('fr');
   const navigate = useNavigate();
 
   const translations = {
@@ -137,8 +136,10 @@ const Register = () => {
   return (
     <div className="app-container">
       <div className={`container ${shake ? 'shake' : ''}`}>
+        <div className="language-selector-wrapper">
+          <LanguageSelector language={language} setLanguage={setLanguage} />
+        </div>
         <div className="logo" aria-label="Logo" />
-        <LanguageSelector language={language} setLanguage={setLanguage} />
         <h2>{translations[language].register}</h2>
         <form className="register-form" onSubmit={handleRegister}>
           <div className="register-left">

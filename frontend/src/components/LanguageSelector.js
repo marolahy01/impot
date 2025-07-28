@@ -1,20 +1,31 @@
-import React from 'react';
-import { motion } from 'framer-motion'; // Import motion from framer-motion
+import React, { useEffect } from 'react';
 import './styles.css';
 
-const LanguageSelector = ({ language, setLanguage }) => (
-  <motion.select
-    className="language-select"
-    value={language}
-    onChange={(e) => setLanguage(e.target.value)}
-    initial={{ y: -10, opacity: 0 }}
-    animate={{ y: 0, opacity: 1 }}
-    transition={{ delay: 0.4, duration: 0.3 }}
-    aria-label="Sélectionner la langue"
-  >
-    <option value="fr">Français</option>
-    <option value="mg">Malgache</option>
-  </motion.select>
-);
+const LanguageSelector = ({ language, setLanguage }) => {
+  const handleLanguageChange = (e) => {
+    const selectedLanguage = e.target.value;
+    setLanguage(selectedLanguage);
+    localStorage.setItem('language', selectedLanguage);
+  };
+
+  useEffect(() => {
+    const savedLanguage = localStorage.getItem('language');
+    if (savedLanguage) {
+      setLanguage(savedLanguage);
+    }
+  }, [setLanguage]);
+
+  return (
+    <select
+      className="language-select"
+      value={language}
+      onChange={handleLanguageChange}
+      aria-label="Select language"
+    >
+      <option value="fr">Français</option>
+      <option value="mg">Malagasy</option>
+    </select>
+  );
+};
 
 export default LanguageSelector;

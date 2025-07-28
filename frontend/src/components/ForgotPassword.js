@@ -15,6 +15,29 @@ const ForgotPassword = ({ setLanguage, language }) => {
   const [recaptchaToken, setRecaptchaToken] = useState(null);
   const navigate = useNavigate();
 
+  const translations = {
+    fr: {
+      forgot: 'Mot de passe oublié',
+      identifier: 'Email ou NIF',
+      submit: 'Envoyer le lien de réinitialisation',
+      fillIdentifier: 'Veuillez entrer votre email ou NIF.',
+      invalidIdentifier: 'L’identifiant doit être un email valide ou un NIF de 12 chiffres.',
+      resetSuccess: 'Un lien de réinitialisation a été envoyé à votre adresse email.',
+      recaptchaError: 'Veuillez vérifier que vous n’êtes pas un robot.',
+      backToLogin: 'Retour à la connexion',
+    },
+    mg: {
+      forgot: 'Hadino ny teny miafina',
+      identifier: 'Email na NIF',
+      submit: 'Mandefasa rohy hamerenana',
+      fillIdentifier: 'Ampidiro ny email na NIF anao.',
+      invalidIdentifier: 'Ny anarana na NIF dia tokony ho email marina na NIF misy isa 12.',
+      resetSuccess: 'Nalefa tamin’ny mailakao ny rohy hamerenana.',
+      recaptchaError: 'Hamafiso fa tsy robot ianao.',
+      backToLogin: 'Hiverina amin’ny fidirana',
+    },
+  };
+
   const handleForgotPassword = async (e) => {
     e.preventDefault();
     setError('');
@@ -43,29 +66,6 @@ const ForgotPassword = ({ setLanguage, language }) => {
     }
   };
 
-  const translations = {
-    fr: {
-      forgot: 'Mot de passe oublié',
-      identifier: 'Email ou NIF',
-      submit: 'Envoyer le lien de réinitialisation',
-      fillIdentifier: 'Veuillez entrer votre email ou NIF.',
-      invalidIdentifier: 'L’identifiant doit être un email valide ou un NIF de 12 chiffres.',
-      resetSuccess: 'Un lien de réinitialisation a été envoyé à votre adresse email.',
-      recaptchaError: 'Veuillez vérifier que vous n’êtes pas un robot.',
-      backToLogin: 'Retour à la connexion',
-    },
-    mg: {
-      forgot: 'Hadino ny teny miafina',
-      identifier: 'Email na NIF',
-      submit: 'Mandefasa rohy hamerenana',
-      fillIdentifier: 'Ampidiro ny email na NIF anao.',
-      invalidIdentifier: 'Ny anarana na NIF dia tokony ho email marina na NIF misy isa 12.',
-      resetSuccess: 'Nalefa tamin’ny mailakao ny rohy hamerenana.',
-      recaptchaError: 'Hamafiso fa tsy robot ianao.',
-      backToLogin: 'Hiverina amin’ny fidirana',
-    },
-  };
-
   return (
     <div className="app-container">
       <motion.div
@@ -74,8 +74,10 @@ const ForgotPassword = ({ setLanguage, language }) => {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5 }}
       >
+        <div className="language-selector-wrapper">
+          <LanguageSelector language={language} setLanguage={setLanguage} />
+        </div>
         <div className="logo" aria-label="Logo" />
-        <LanguageSelector language={language} setLanguage={setLanguage} />
         <h2>{translations[language].forgot}</h2>
         <form onSubmit={handleForgotPassword}>
           <div className="input-group">
