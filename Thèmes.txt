@@ -8,6 +8,15 @@ psql -U marolahy -d impotdb
 
 
 
+
+lancer docker lancer:
+
+newgrp docker
+docker ps
+
+
+
+
 Fonctionnalités clés pour un système de déclaration de l’ISI
 1. Gestion des utilisateurs
 
