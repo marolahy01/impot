@@ -5,7 +5,7 @@ services:
     environment:
       POSTGRES_DB: impotdb
       POSTGRES_USER: marolahy
-      POSTGRES_PASSWORD: Maro2025!
+      POSTGRES_PASSWORD: yMaro2025!
     ports:
       - "5432:5432"
     volumes:
