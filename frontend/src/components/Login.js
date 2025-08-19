@@ -1,183 +1,140 @@
-import React, { useState } from 'react';
-import { FaUserCircle, FaKey } from 'react-icons/fa';
+import React, { useState, useRef } from 'react';
+import { FaUser, FaLock, FaEye, FaEyeSlash, FaCheckCircle, FaExclamationTriangle } from 'react-icons/fa';
 import ReCAPTCHA from 'react-google-recaptcha';
-import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import Footer from './Footer';
-import LanguageSelector from './LanguageSelector';
-import './styles.css';
+import './Login.css';
 
-const Login = ({ setLanguage, language }) => {
-  const [identifier, setIdentifier] = useState('');
-  const [password, setPassword] = useState('');
-  const [recaptchaToken, setRecaptchaToken] = useState(null);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+const Login = () => {
+  const [formData, setFormData] = useState({ email: '', password: '' });
+  const [showPassword, setShowPassword] = useState(false);
+  const [errors, setErrors] = useState({});
   const [isLoading, setIsLoading] = useState(false);
-  const navigate = useNavigate();
+  const [showSuccess, setShowSuccess] = useState(false);
+  const recaptchaRef = useRef();
 
-  const translations = {
-    fr: {
-      login: 'Connexion',
-      identifier: 'Email ou NIF',
-      password: 'Mot de passe',
-      submit: 'Se connecter',
-      forgot: 'Mot de passe oublié ?',
-      register: 'Créer un compte',
-      fillAllFields: 'Veuillez remplir tous les champs.',
-      invalidCredentials: 'Identifiant ou mot de passe incorrect.',
-      loginSuccess: 'Connexion réussie ! Redirection...',
-      recaptchaError: 'Veuillez vérifier que vous n’êtes pas un robot.',
-    },
-    mg: {
-      login: 'Fidirana',
-      identifier: 'Email na NIF',
-      password: 'Teny miafina',
-      submit: 'Hiditra',
-      forgot: 'Hadino ny teny miafina ?',
-      register: 'Hamorona kaonty',
-      fillAllFields: 'Fenoy ny saha rehetra.',
-      invalidCredentials: 'Email/NIF na teny miafina diso.',
-      loginSuccess: 'Tafiditra soa aman-tsara ! Manodina...',
-      recaptchaError: 'Hamafiso fa tsy robot ianao.',
-    },
-  };
-
-  const handleLogin = async (e) => {
-    e.preventDefault();
-    setError('');
-    setSuccess('');
-    setIsLoading(true);
-
-    if (!recaptchaToken) {
-      setError(translations[language].recaptchaError);
-      setIsLoading(false);
-    } else if (!identifier || !password) {
-      setError(translations[language].fillAllFields);
-      setIsLoading(false);
-    } else if (
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier) &&
-      !/^\d{12}$/.test(identifier)
-    ) {
-      setError(translations[language].invalidCredentials);
-      setIsLoading(false);
-    } else {
-      // Simulate API call
-      setTimeout(() => {
-        setSuccess(translations[language].loginSuccess);
-        setIsLoading(false);
-        setTimeout(() => {
-          setSuccess('');
-          navigate('/dashboard');
-        }, 2000);
-      }, 1000);
+  const handleInputChange = (field, value) => {
+    setFormData({ ...formData, [field]: value });
+    if (errors[field]) {
+      setErrors({ ...errors, [field]: null });
     }
   };
 
+  const validateForm = () => {
+    const newErrors = {};
+    if (!formData.email) newErrors.email = 'Email ou NIF requis';
+    if (!formData.password) newErrors.password = 'Mot de passe requis';
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
+  const handleSubmit = async () => {
+    if (!validateForm()) return;
+    setIsLoading(true);
+    setTimeout(() => {
+      setIsLoading(false);
+      setShowSuccess(true);
+      setTimeout(() => setShowSuccess(false), 5000);
+    }, 2000);
+  };
+
   return (
-    <div className="app-container">
-      <motion.div
-        className="container login-container"
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-      >
-        <div className="language-selector-wrapper">
-          <LanguageSelector language={language} setLanguage={setLanguage} />
+    <div className="auth-container">
+      <div className="auth-wrapper">
+        <div className="left-panel">
+          <div className="logo"></div>
+          <h1 className="left-title">Centre Fiscal A</h1>
+          <p className="left-subtitle">
+            Système ISI - Gestion sécurisée de vos déclarations fiscales
+          </p>
         </div>
-        <div className="logo" aria-label="Logo" />
-        <h2>{translations[language].login}</h2>
-        <form onSubmit={handleLogin}>
-          <div className="input-group">
-            <FaUserCircle className="input-icon" />
-            <input
-              type="text"
-              value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)}
-              placeholder={translations[language].identifier}
-              className={
-                identifier &&
-                !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier) &&
-                !/^\d{12}$/.test(identifier) &&
-                error
-                  ? 'error-border'
-                  : ''
-              }
-              aria-label="Email ou NIF"
-              autoComplete="email"
-            />
-          </div>
-          <div className="input-group">
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={translations[language].password}
-              className={!password && error ? 'error-border' : ''}
-              aria-label="Mot de passe"
-              autoComplete="current-password"
-            />
-            <FaKey className="password-icon" />
-          </div>
-          <div className="recaptcha">
-            <ReCAPTCHA
-              sitekey={process.env.REACT_APP_RECAPTCHA_KEY || 'YOUR_RECAPTCHA_SITE_KEY'}
-              onChange={(token) => setRecaptchaToken(token)}
-              aria-label="reCAPTCHA verification"
-            />
-          </div>
-          {error && (
-            <motion.p
-              className="error"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.3 }}
-              role="alert"
-            >
-              {error}
-            </motion.p>
-          )}
-          {success && (
-            <motion.p
-              className="success"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.3 }}
-              role="alert"
-            >
-              {success}
-            </motion.p>
-          )}
-          <motion.button
-            type="submit"
-            disabled={isLoading}
-            className={isLoading ? 'loading submit-button' : 'submit-button'}
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
+        <div className="right-panel">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5 }}
           >
-            {isLoading ? 'Chargement...' : translations[language].submit}
-          </motion.button>
-          <div className="links-group">
-            <button
-              type="button"
-              className="forgot-link"
-              onClick={() => navigate('/forgot-password')}
-              disabled={isLoading}
-            >
-              {translations[language].forgot}
-            </button>
-            <button
-              type="button"
-              className="register-link"
-              onClick={() => navigate('/register')}
-              disabled={isLoading}
-            >
-              {translations[language].register}
-            </button>
-          </div>
-        </form>
-      </motion.div>
-      <Footer />
+            <h2 className="form-title">Connexion Sécurisée 🔒</h2>
+            <p className="form-subtitle">Accédez à votre espace contribuable</p>
+
+            {showSuccess && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                className="success-message"
+              >
+                <FaCheckCircle />
+                Connexion réussie ! Redirection en cours...
+              </motion.div>
+            )}
+
+            <div className="form">
+              <div className="input-group">
+                <div className="input-icon">
+                  <FaUser />
+                </div>
+                <input
+                  type="text"
+                  placeholder="Email ou NIF"
+                  value={formData.email}
+                  onChange={(e) => handleInputChange('email', e.target.value)}
+                  className={`input ${errors.email ? 'input-error' : ''}`}
+                />
+                {errors.email && (
+                  <div className="error-message">
+                    <FaExclamationTriangle />
+                    {errors.email}
+                  </div>
+                )}
+              </div>
+
+              <div className="input-group">
+                <div className="input-icon">
+                  <FaLock />
+                </div>
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="Mot de passe"
+                  value={formData.password}
+                  onChange={(e) => handleInputChange('password', e.target.value)}
+                  className={`input ${errors.password ? 'input-error' : ''}`}
+                />
+                <div 
+                  className="eye-icon" 
+                  onClick={() => setShowPassword(!showPassword)}
+                >
+                  {showPassword ? <FaEyeSlash /> : <FaEye />}
+                </div>
+                {errors.password && (
+                  <div className="error-message">
+                    <FaExclamationTriangle />
+                    {errors.password}
+                  </div>
+                )}
+              </div>
+
+              <div className="recaptcha-container">
+                <ReCAPTCHA
+                  ref={recaptchaRef}
+                  sitekey="6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI"
+                />
+              </div>
+
+              <button
+                onClick={handleSubmit}
+                disabled={isLoading}
+                className={`button ${isLoading ? 'button-loading' : ''}`}
+              >
+                {isLoading ? '🔄 Vérification...' : '✅ Connexion'}
+              </button>
+
+              <div className="links">
+                <a href="/register" className="link">Créer un compte</a>
+                <a href="/reset" className="link">Mot de passe oublié ?</a>
+              </div>
+            </div>
+          </motion.div>
+        </div>
+      </div>
     </div>
   );
 };
