@@ -1,6 +1,6 @@
 package com.impot.backend.controller;
 
-import com.impot.backend.model.TestEntity;
+import com.impot.backend.entity.TestEntity;
 import com.impot.backend.repository.TestRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;

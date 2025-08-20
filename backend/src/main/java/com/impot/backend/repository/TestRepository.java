@@ -1,7 +1,8 @@
 package com.impot.backend.repository;
 
-import com.impot.backend.model.TestEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
+
+import com.impot.backend.entity.TestEntity;
 
 public interface TestRepository extends JpaRepository<TestEntity, Long> {
 }

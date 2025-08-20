@@ -1,4 +1,4 @@
-package com.impot.backend.model;
+package com.impot.backend.entity;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;

@@ -1,7 +1,7 @@
 package com.impot.backend;
 
 import com.impot.backend.controller.TestController;
-import com.impot.backend.model.TestEntity;
+import com.impot.backend.entity.TestEntity;
 import com.impot.backend.repository.TestRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
