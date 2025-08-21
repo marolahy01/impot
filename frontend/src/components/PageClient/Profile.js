@@ -17,7 +17,6 @@ import {
   FaCheck,
   FaExclamationTriangle
 } from 'react-icons/fa';
-import { motion } from 'framer-motion';
 import './Profile.css';
 
 function Profile() {
@@ -88,25 +87,25 @@ function Profile() {
   };
 
   const saveField = (section, field) => {
-    // Simulation sauvegarde
+    const notificationId = Date.now();
     setNotifications(prev => [...prev, {
-      id: Date.now(),
+      id: notificationId,
       type: 'success',
       message: `${field} mis à jour avec succès`
     }]);
     
     toggleEditMode(field);
     
-    // Auto-remove notification after 3s
     setTimeout(() => {
-      setNotifications(prev => prev.filter(n => n.id !== Date.now()));
+      setNotifications(prev => prev.filter(n => n.id !== notificationId));
     }, 3000);
   };
 
   const handlePasswordChange = () => {
     if (formData.security.newPassword !== formData.security.confirmPassword) {
+      const notificationId = Date.now();
       setNotifications(prev => [...prev, {
-        id: Date.now(),
+        id: notificationId,
         type: 'error',
         message: 'Les mots de passe ne correspondent pas'
       }]);
@@ -114,22 +113,22 @@ function Profile() {
     }
     
     if (formData.security.newPassword.length < 8) {
+      const notificationId = Date.now();
       setNotifications(prev => [...prev, {
-        id: Date.now(),
+        id: notificationId,
         type: 'error',
         message: 'Le mot de passe doit contenir au moins 8 caractères'
       }]);
       return;
     }
 
-    // Simulation changement mot de passe
+    const notificationId = Date.now();
     setNotifications(prev => [...prev, {
-      id: Date.now(),
+      id: notificationId,
       type: 'success',
       message: 'Mot de passe modifié avec succès'
     }]);
 
-    // Reset form
     handleInputChange('security', 'currentPassword', '');
     handleInputChange('security', 'newPassword', '');
     handleInputChange('security', 'confirmPassword', '');
@@ -139,8 +138,9 @@ function Profile() {
     const newStatus = !formData.security.twoFactorEnabled;
     handleInputChange('security', 'twoFactorEnabled', newStatus);
     
+    const notificationId = Date.now();
     setNotifications(prev => [...prev, {
-      id: Date.now(),
+      id: notificationId,
       type: 'success',
       message: `Double authentification ${newStatus ? 'activée' : 'désactivée'}`
     }]);
@@ -152,8 +152,9 @@ function Profile() {
       const reader = new FileReader();
       reader.onload = (e) => {
         setProfileImage(e.target.result);
+        const notificationId = Date.now();
         setNotifications(prev => [...prev, {
-          id: Date.now(),
+          id: notificationId,
           type: 'success',
           message: 'Photo de profil mise à jour'
         }]);
@@ -163,7 +164,6 @@ function Profile() {
   };
 
   const downloadData = () => {
-    // Simulation téléchargement données RGPD
     const dataStr = JSON.stringify(formData, null, 2);
     const dataUri = 'data:application/json;charset=utf-8,'+ encodeURIComponent(dataStr);
     
@@ -179,12 +179,7 @@ function Profile() {
   };
 
   const renderPersonalInfo = () => (
-    <motion.div 
-      className="profile-section"
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3 }}
-    >
+    <div className="profile-section">
       <div className="profile-header">
         <div className="profile-image-container">
           <div className="profile-image">
@@ -252,16 +247,11 @@ function Profile() {
           </div>
         ))}
       </div>
-    </motion.div>
+    </div>
   );
 
   const renderSecurity = () => (
-    <motion.div 
-      className="profile-section"
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3 }}
-    >
+    <div className="profile-section">
       <div className="security-section">
         <h3><FaLock /> Changer le mot de passe</h3>
         <div className="password-form">
@@ -349,16 +339,11 @@ function Profile() {
           </div>
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 
   const renderPreferences = () => (
-    <motion.div 
-      className="profile-section"
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3 }}
-    >
+    <div className="profile-section">
       <div className="preferences-grid">
         <div className="preference-item">
           <label><FaGlobe /> Langue</label>
@@ -408,16 +393,11 @@ function Profile() {
           </label>
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 
   const renderPaymentMethods = () => (
-    <motion.div 
-      className="profile-section"
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3 }}
-    >
+    <div className="profile-section">
       <div className="payment-methods">
         <h3><FaCreditCard /> Moyens de paiement enregistrés</h3>
         <div className="payment-list">
@@ -445,7 +425,7 @@ function Profile() {
           ))}
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 
   const getFieldLabel = (key) => {
@@ -498,16 +478,11 @@ function Profile() {
           </div>
         </div>
 
-        {/* Notifications */}
         <div className="notifications-container">
           {notifications.map((notification) => (
-            <motion.div
+            <div
               key={notification.id}
               className={`notification ${notification.type}`}
-              initial={{ opacity: 0, x: 300 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 300 }}
-              transition={{ duration: 0.3 }}
             >
               <div className="notification-content">
                 {notification.type === 'success' ? <FaCheck /> : <FaExclamationTriangle />}
@@ -519,7 +494,7 @@ function Profile() {
               >
                 <FaTimes />
               </button>
-            </motion.div>
+            </div>
           ))}
         </div>
       </div>

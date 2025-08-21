@@ -1,7 +1,8 @@
 import React, { useState, useRef } from 'react';
-import { FaUser, FaLock, FaEye, FaEyeSlash, FaEnvelope, FaPhone, FaBuilding, FaCheckCircle, FaExclamationTriangle } from 'react-icons/fa';
+import { FaUser, FaLock, FaEye, FaEyeSlash, FaEnvelope, FaPhone, FaBuilding, FaCheckCircle, FaExclamationTriangle, FaKey } from 'react-icons/fa';
 import ReCAPTCHA from 'react-google-recaptcha';
 import { motion, AnimatePresence } from 'framer-motion';
+import axios from 'axios';
 import './Register.css';
 
 const Register = () => {
@@ -24,14 +25,16 @@ const Register = () => {
     const newErrors = {};
     if (registerStep === 1) {
       if (!formData.nom) newErrors.nom = 'Nom requis';
-      if (!formData.nif || formData.nif.length !== 10) newErrors.nif = 'NIF doit contenir 10 chiffres';
-      if (!formData.email) newErrors.email = 'Email requis';
-      if (!formData.telephone) newErrors.telephone = 'Téléphone requis';
+      if (!formData.nif || !/^\d{10}$/.test(formData.nif)) newErrors.nif = 'NIF doit contenir 10 chiffres';
+      if (!formData.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) newErrors.email = 'Email invalide';
+      if (!formData.telephone || !/^(032|033|034|038)\d{7}$/.test(formData.telephone)) newErrors.telephone = 'Numéro malgache requis';
     } else if (registerStep === 2) {
-      if (!formData.password || formData.password.length < 8) newErrors.password = 'Mot de passe min 8 caractères';
+      if (!formData.password || !/(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}/.test(formData.password)) newErrors.password = 'Mot de passe min 8 caractères avec majuscule, minuscule, chiffre';
       if (formData.password !== formData.confirmPassword) newErrors.confirmPassword = 'Les mots de passe ne correspondent pas';
     } else if (registerStep === 3) {
       if (!formData.acceptCGU) newErrors.acceptCGU = 'Veuillez accepter les CGU';
+    } else if (registerStep === 4) {
+      if (!formData.code || !/^\d{6}$/.test(formData.code)) newErrors.code = 'Code à 6 chiffres requis';
     }
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -40,16 +43,47 @@ const Register = () => {
   const handleSubmit = async () => {
     if (!validateForm()) return;
     setIsLoading(true);
-    
-    setTimeout(() => {
-      setIsLoading(false);
-      if (registerStep < 3) {
-        setRegisterStep(registerStep + 1);
-      } else {
+
+    try {
+      if (registerStep === 1) {
+        const response = await axios.post('http://localhost:8080/api/auth/user/register', {
+          nom: formData.nom,
+          nif: formData.nif,
+          email: formData.email,
+          telephone: formData.telephone,
+          recaptchaResponse: recaptchaRef.current.getValue()
+        });
+        if (!response.data.success) throw new Error(response.data.message);
+        setRegisterStep(2);
+      } else if (registerStep === 2) {
+        setRegisterStep(3);
+      } else if (registerStep === 3) {
+        const response = await axios.post('http://localhost:8080/api/auth/user/register', {
+          nom: formData.nom,
+          nif: formData.nif,
+          email: formData.email,
+          telephone: formData.telephone,
+          password: formData.password,
+          recaptchaResponse: recaptchaRef.current.getValue()
+        });
+        if (!response.data.success) throw new Error(response.data.message);
+        setRegisterStep(4);
+      } else if (registerStep === 4) {
+        const response = await axios.post('http://localhost:8080/api/auth/user/verify-code', {
+          code: formData.code,
+          email: formData.email
+        });
+        if (!response.data.success) throw new Error(response.data.message);
         setShowSuccess(true);
-        setTimeout(() => setShowSuccess(false), 5000);
+        setTimeout(() => {
+          window.location.href = '/login';
+        }, 3000);
       }
-    }, 2000);
+    } catch (error) {
+      setErrors({ server: error.response?.data?.message || 'Erreur lors de la requête' });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -72,12 +106,12 @@ const Register = () => {
             <p className="form-subtitle">Vos informations restent confidentielles et sécurisées</p>
 
             <div className="progress-bar">
-              {[1, 2, 3].map((step, i) => (
+              {[1, 2, 3, 4].map((step, i) => (
                 <React.Fragment key={step}>
                   <div className={`progress-step ${step <= registerStep ? 'progress-step-active' : 'progress-step-inactive'}`}>
                     {step <= registerStep ? '✓' : step}
                   </div>
-                  {i < 2 && (
+                  {i < 3 && (
                     <div className={`progress-line ${step < registerStep ? 'progress-line-active' : ''}`} />
                   )}
                 </React.Fragment>
@@ -93,6 +127,13 @@ const Register = () => {
                 <FaCheckCircle />
                 Compte créé avec succès ! Veuillez vérifier votre email pour l'activer.
               </motion.div>
+            )}
+
+            {errors.server && (
+              <div className="error-message">
+                <FaExclamationTriangle />
+                {errors.server}
+              </div>
             )}
 
             <div className="form">
@@ -244,8 +285,8 @@ const Register = () => {
                         onChange={(e) => handleInputChange('acceptCGU', e.target.checked)}
                       />
                       <label htmlFor="cgu" className="checkbox-label">
-                        J'accepte les <a href="#" className="link">Conditions Générales d'Utilisation</a> et 
-                        la <a href="#" className="link">Politique de Confidentialité</a>
+                        J'accepte les <button style={{ color: '#007bff', background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer', padding: 0 }} onClick={() => alert('Afficher les Conditions Générales d\'Utilisation')}>Conditions Générales d'Utilisation</button> et 
+                        la <button style={{ color: '#007bff', background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer', padding: 0 }} onClick={() => alert('Afficher la Politique de Confidentialité')}>Politique de Confidentialité</button>
                       </label>
                     </div>
                     {errors.acceptCGU && (
@@ -258,8 +299,36 @@ const Register = () => {
                     <div className="recaptcha-container">
                       <ReCAPTCHA
                         ref={recaptchaRef}
-                        sitekey="6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI"
+                        sitekey="6LdENawrAAAAAFSbqCWCKpgEjzNBw6QCQaxN5RSp"
                       />
+                    </div>
+                  </motion.div>
+                )}
+
+                {registerStep === 4 && (
+                  <motion.div
+                    key="step4"
+                    initial={{ opacity: 0, x: 50 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: -50 }}
+                    transition={{ duration: 0.3 }}
+                  >
+                    <div className="input-group">
+                      <div className="input-icon"><FaKey /></div>
+                      <input
+                        type="text"
+                        placeholder="Code de vérification à 6 chiffres"
+                        value={formData.code || ''}
+                        onChange={(e) => handleInputChange('code', e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        className={`input ${errors.code ? 'input-error' : ''}`}
+                        maxLength="6"
+                      />
+                      {errors.code && (
+                        <div className="error-message">
+                          <FaExclamationTriangle />
+                          {errors.code}
+                        </div>
+                      )}
                     </div>
                   </motion.div>
                 )}
@@ -282,8 +351,8 @@ const Register = () => {
                 >
                   {isLoading 
                     ? '🔄 Traitement...' 
-                    : registerStep === 3 
-                      ? '✅ Créer le compte' 
+                    : registerStep === 4 
+                      ? '✅ Vérifier le code' 
                       : 'Suivant →'
                   }
                 </button>

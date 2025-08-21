@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FaCreditCard, FaPaypal, FaUniversity, FaCheckCircle, FaClock, FaExclamationTriangle } from 'react-icons/fa';
+import { FaCreditCard, FaPaypal, FaUniversity, FaCheckCircle, FaExclamationTriangle } from 'react-icons/fa';
 import { motion } from 'framer-motion';
 import './Payments.css';
 

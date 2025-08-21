@@ -2,10 +2,11 @@ import React, { useState, useRef } from 'react';
 import { FaUser, FaLock, FaEye, FaEyeSlash, FaCheckCircle, FaExclamationTriangle } from 'react-icons/fa';
 import ReCAPTCHA from 'react-google-recaptcha';
 import { motion } from 'framer-motion';
+import axios from 'axios';
 import './Login.css';
 
 const Login = () => {
-  const [formData, setFormData] = useState({ email: '', password: '' });
+  const [formData, setFormData] = useState({ identifier: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
   const [isLoading, setIsLoading] = useState(false);
@@ -21,7 +22,7 @@ const Login = () => {
 
   const validateForm = () => {
     const newErrors = {};
-    if (!formData.email) newErrors.email = 'Email ou NIF requis';
+    if (!formData.identifier) newErrors.identifier = 'Email ou NIF requis';
     if (!formData.password) newErrors.password = 'Mot de passe requis';
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -29,12 +30,29 @@ const Login = () => {
 
   const handleSubmit = async () => {
     if (!validateForm()) return;
+    const recaptchaResponse = recaptchaRef.current.getValue();
+    if (!recaptchaResponse) {
+      setErrors({ ...errors, recaptcha: 'Veuillez compléter le reCAPTCHA' });
+      return;
+    }
+
     setIsLoading(true);
-    setTimeout(() => {
+    try {
+      const response = await axios.post('http://localhost:8080/api/auth/user/login', {
+        identifier: formData.identifier,
+        password: formData.password,
+        recaptchaResponse
+      });
+      localStorage.setItem('token', response.data.data.token);
       setIsLoading(false);
       setShowSuccess(true);
-      setTimeout(() => setShowSuccess(false), 5000);
-    }, 2000);
+      setTimeout(() => {
+        window.location.href = '/dashboard';
+      }, 3000);
+    } catch (error) {
+      setIsLoading(false);
+      setErrors({ server: error.response?.data?.message || 'Erreur lors de la connexion' });
+    }
   };
 
   return (
@@ -67,6 +85,13 @@ const Login = () => {
               </motion.div>
             )}
 
+            {errors.server && (
+              <div className="error-message">
+                <FaExclamationTriangle />
+                {errors.server}
+              </div>
+            )}
+
             <div className="form">
               <div className="input-group">
                 <div className="input-icon">
@@ -75,14 +100,14 @@ const Login = () => {
                 <input
                   type="text"
                   placeholder="Email ou NIF"
-                  value={formData.email}
-                  onChange={(e) => handleInputChange('email', e.target.value)}
-                  className={`input ${errors.email ? 'input-error' : ''}`}
+                  value={formData.identifier}
+                  onChange={(e) => handleInputChange('identifier', e.target.value)}
+                  className={`input ${errors.identifier ? 'input-error' : ''}`}
                 />
-                {errors.email && (
+                {errors.identifier && (
                   <div className="error-message">
                     <FaExclamationTriangle />
-                    {errors.email}
+                    {errors.identifier}
                   </div>
                 )}
               </div>
@@ -117,6 +142,12 @@ const Login = () => {
                   ref={recaptchaRef}
                   sitekey="6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI"
                 />
+                {errors.recaptcha && (
+                  <div className="error-message">
+                    <FaExclamationTriangle />
+                    {errors.recaptcha}
+                  </div>
+                )}
               </div>
 
               <button
@@ -130,6 +161,7 @@ const Login = () => {
               <div className="links">
                 <a href="/register" className="link">Créer un compte</a>
                 <a href="/reset" className="link">Mot de passe oublié ?</a>
+                <a href="/admin/login" className="link">Connexion Admin</a>
               </div>
             </div>
           </motion.div>

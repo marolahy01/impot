@@ -5,15 +5,10 @@ import {
   FaCheckCircle, 
   FaClock, 
   FaSearch, 
-  FaFilter, 
-  FaDownload,
   FaEye,
   FaEdit,
-  FaTrash,
   FaFilePdf,
   FaFileExcel,
-  FaCalendarAlt,
-  FaMoneyBillWave,
   FaUser,
   FaTimes
 } from 'react-icons/fa';
@@ -51,11 +46,11 @@ const DeclarationAdmin = () => {
 
   useEffect(() => {
     loadDeclarations();
-  }, []);
+  }, []); // Empty dependency array as loadDeclarations is stable
 
   useEffect(() => {
     applyFilters();
-  }, [searchTerm, filterStatus, filterType, filterPeriod, declarations]);
+  }, [searchTerm, filterStatus, filterType, filterPeriod, declarations, applyFilters]);
 
   const loadDeclarations = () => {
     const mockDeclarations = [
@@ -295,92 +290,120 @@ const DeclarationAdmin = () => {
 
       <div className="tab-content">
         {activeTab === 'new' && (
-          <div className="new-declaration-section">
-            <div className="section-header">
-              <h3>Créer une nouvelle déclaration</h3>
-              <p>Saisie manuelle d'une déclaration fiscale</p>
-            </div>
+          <>
+            <button 
+              className="open-modal-btn"
+              onClick={() => setShowNewDeclarationModal(true)}
+            >
+              <FaPlus /> Ouvrir le formulaire de déclaration
+            </button>
             
-            <form onSubmit={handleNewDeclaration} className="declaration-form">
-              <div className="form-grid">
-                <div className="form-group">
-                  <label>Contribuable</label>
-                  <input
-                    type="text"
-                    value={newDeclaration.contribuable}
-                    onChange={(e) => setNewDeclaration({...newDeclaration, contribuable: e.target.value})}
-                    placeholder="Nom du contribuable"
-                    required
-                  />
-                </div>
+            {showNewDeclarationModal && (
+              <div className="modal-overlay">
+                <div className="modal-content">
+                  <div className="modal-header">
+                    <h3>Créer une nouvelle déclaration</h3>
+                    <button 
+                      className="close-modal-btn"
+                      onClick={() => setShowNewDeclarationModal(false)}
+                    >
+                      <FaTimes />
+                    </button>
+                  </div>
+                  <div className="section-header">
+                    <p>Saisie manuelle d'une déclaration fiscale</p>
+                  </div>
+                  
+                  <form onSubmit={handleNewDeclaration} className="declaration-form">
+                    <div className="form-grid">
+                      <div className="form-group">
+                        <label>Contribuable</label>
+                        <input
+                          type="text"
+                          value={newDeclaration.contribuable}
+                          onChange={(e) => setNewDeclaration({...newDeclaration, contribuable: e.target.value})}
+                          placeholder="Nom du contribuable"
+                          required
+                        />
+                      </div>
 
-                <div className="form-group">
-                  <label>NIF (Numéro d'Identification Fiscale)</label>
-                  <input
-                    type="text"
-                    value={newDeclaration.nif}
-                    onChange={(e) => setNewDeclaration({...newDeclaration, nif: e.target.value})}
-                    placeholder="NIF123456789"
-                    required
-                  />
-                </div>
+                      <div className="form-group">
+                        <label>NIF (Numéro d'Identification Fiscale)</label>
+                        <input
+                          type="text"
+                          value={newDeclaration.nif}
+                          onChange={(e) => setNewDeclaration({...newDeclaration, nif: e.target.value})}
+                          placeholder="NIF123456789"
+                          required
+                        />
+                      </div>
 
-                <div className="form-group">
-                  <label>Type d'impôt</label>
-                  <select
-                    value={newDeclaration.typeImpot}
-                    onChange={(e) => setNewDeclaration({...newDeclaration, typeImpot: e.target.value})}
-                    required
-                  >
-                    <option value="">Sélectionner le type</option>
-                    <option value="TVA">TVA - Taxe sur la Valeur Ajoutée</option>
-                    <option value="IRSA">IRSA - Impôt sur les Revenus Salariaux</option>
-                    <option value="IS">IS - Impôt sur les Sociétés</option>
-                    <option value="IR">IR - Impôt sur le Revenu</option>
-                    <option value="IBS">IBS - Impôt sur les Bénéfices des Sociétés</option>
-                  </select>
-                </div>
+                      <div className="form-group">
+                        <label>Type d'impôt</label>
+                        <select
+                          value={newDeclaration.typeImpot}
+                          onChange={(e) => setNewDeclaration({...newDeclaration, typeImpot: e.target.value})}
+                          required
+                        >
+                          <option value="">Sélectionner le type</option>
+                          <option value="TVA">TVA - Taxe sur la Valeur Ajoutée</option>
+                          <option value="IRSA">IRSA - Impôt sur les Revenus Salariaux</option>
+                          <option value="IS">IS - Impôt sur les Sociétés</option>
+                          <option value="IR">IR - Impôt sur le Revenu</option>
+                          <option value="IBS">IBS - Impôt sur les Bénéfices des Sociétés</option>
+                        </select>
+                      </div>
 
-                <div className="form-group">
-                  <label>Période</label>
-                  <input
-                    type="text"
-                    value={newDeclaration.periode}
-                    onChange={(e) => setNewDeclaration({...newDeclaration, periode: e.target.value})}
-                    placeholder="2024-08 ou 2024-Q2"
-                    required
-                  />
-                </div>
+                      <div className="form-group">
+                        <label>Période</label>
+                        <input
+                          type="text"
+                          value={newDeclaration.periode}
+                          onChange={(e) => setNewDeclaration({...newDeclaration, periode: e.target.value})}
+                          placeholder="2024-08 ou 2024-Q2"
+                          required
+                        />
+                      </div>
 
-                <div className="form-group">
-                  <label>Montant déclaré (Ar)</label>
-                  <input
-                    type="number"
-                    value={newDeclaration.montant}
-                    onChange={(e) => setNewDeclaration({...newDeclaration, montant: e.target.value})}
-                    placeholder="Montant en Ariary"
-                    required
-                  />
-                </div>
+                      <div className="form-group">
+                        <label>Montant déclaré (Ar)</label>
+                        <input
+                          type="number"
+                          value={newDeclaration.montant}
+                          onChange={(e) => setNewDeclaration({...newDeclaration, montant: e.target.value})}
+                          placeholder="Montant en Ariary"
+                          required
+                        />
+                      </div>
 
-                <div className="form-group full-width">
-                  <label>Description (optionnel)</label>
-                  <textarea
-                    value={newDeclaration.description}
-                    onChange={(e) => setNewDeclaration({...newDeclaration, description: e.target.value})}
-                    placeholder="Notes ou observations"
-                    rows="3"
-                  />
+                      <div className="form-group full-width">
+                        <label>Description (optionnel)</label>
+                        <textarea
+                          value={newDeclaration.description}
+                          onChange={(e) => setNewDeclaration({...newDeclaration, description: e.target.value})}
+                          placeholder="Notes ou observations"
+                          rows="3"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="form-actions">
+                      <button type="submit" className="submit-btn">
+                        <FaPlus /> Créer la déclaration
+                      </button>
+                      <button 
+                        type="button" 
+                        className="cancel-btn"
+                        onClick={() => setShowNewDeclarationModal(false)}
+                      >
+                        Annuler
+                      </button>
+                    </div>
+                  </form>
                 </div>
               </div>
-
-              <div className="form-actions">
-                <button type="submit" className="submit-btn">
-                  <FaPlus /> Créer la déclaration
-                </button>
-              </div>
-            </form>
-          </div>
+            )}
+          </>
         )}
 
         {(activeTab === 'list' || activeTab === 'validated' || activeTab === 'pending') && (

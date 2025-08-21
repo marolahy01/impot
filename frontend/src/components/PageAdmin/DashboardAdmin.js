@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { 
   FaFileAlt, 
   FaCheckCircle, 
@@ -31,7 +31,7 @@ import {
 import './DashboardAdmin.css';
 
 const DashboardAdmin = () => {
-  const [stats, setStats] = useState({
+  const [stats] = useState({
     declarations: 1245,
     validated: 980,
     payments: 850,

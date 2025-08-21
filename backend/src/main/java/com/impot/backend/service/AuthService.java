@@ -6,6 +6,7 @@ import com.impot.backend.entity.User;
 import com.impot.backend.entity.VerificationToken;
 import com.impot.backend.repository.UserRepository;
 import com.impot.backend.repository.VerificationTokenRepository;
+import com.impot.backend.Util.JwtUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -28,7 +29,7 @@ public class AuthService {
     private final UserRepository userRepository;
     private final VerificationTokenRepository tokenRepository;
     private final PasswordEncoder passwordEncoder;
-    private final JwtService jwtService;
+    private final JwtUtil jwtUtil;
     private final AuthenticationManager authenticationManager;
     private final EmailService emailService;
     private final RecaptchaService recaptchaService;
@@ -61,6 +62,13 @@ public class AuthService {
                         .build();
             }
 
+            if (!EMAIL_PATTERN.matcher(request.getEmail()).matches()) {
+                return AuthDTO.ApiResponse.builder()
+                        .success(false)
+                        .message("Email invalide")
+                        .build();
+            }
+
             if (userRepository.existsByEmail(request.getEmail())) {
                 return AuthDTO.ApiResponse.builder()
                         .success(false)
@@ -80,35 +88,36 @@ public class AuthService {
                     .email(request.getEmail())
                     .nif(request.getNif())
                     .telephone(request.getTelephone())
-                    .password(passwordEncoder.encode(request.getPassword()))
+                    .password(request.getPassword() != null ? passwordEncoder.encode(request.getPassword()) : null)
                     .role(Role.USER)
-                    .enabled(false)
+                    .enabled(request.getPassword() == null ? false : true)
                     .build();
 
             userRepository.save(user);
 
-            String code = generateVerificationCode();
-            VerificationToken token = VerificationToken.builder()
-                    .token(code)
-                    .email(request.getEmail())
-                    .expiryDate(LocalDateTime.now().plusMinutes(15))
-                    .type(VerificationToken.TokenType.EMAIL_VERIFICATION)
-                    .used(false)
-                    .build();
-
-            tokenRepository.save(token);
-            emailService.sendVerificationEmail(request.getEmail(), code);
+            if (request.getPassword() == null) {
+                String code = generateVerificationCode();
+                VerificationToken token = VerificationToken.builder()
+                        .token(code)
+                        .email(request.getEmail())
+                        .type(VerificationToken.TokenType.EMAIL_VERIFICATION)
+                        .expiryDate(LocalDateTime.now().plusMinutes(15))
+                        .build();
+                tokenRepository.save(token);
+                emailService.sendVerificationEmail(request.getEmail(), code);
+            }
 
             return AuthDTO.ApiResponse.builder()
                     .success(true)
-                    .message("Compte créé avec succès. Vérifiez votre email pour l'activation.")
+                    .message(request.getPassword() == null ? "Vérification email envoyée" : "Compte créé avec succès")
+                    .data(user)
                     .build();
 
         } catch (Exception e) {
             log.error("Erreur lors de l'inscription: {}", e.getMessage());
             return AuthDTO.ApiResponse.builder()
                     .success(false)
-                    .message("Erreur lors de la création du compte")
+                    .message("Erreur lors de l'inscription")
                     .build();
         }
     }
@@ -123,53 +132,49 @@ public class AuthService {
                         .build();
             }
 
-            String email;
-            if (EMAIL_PATTERN.matcher(request.getIdentifier()).matches()) {
-                email = request.getIdentifier();
-            } else if (NIF_PATTERN.matcher(request.getIdentifier()).matches()) {
-                Optional<User> userByNif = userRepository.findByNif(request.getIdentifier());
-                if (userByNif.isEmpty()) {
-                    return AuthDTO.ApiResponse.builder()
-                            .success(false)
-                            .message("Utilisateur non trouvé")
-                            .build();
-                }
-                email = userByNif.get().getEmail();
-            } else {
+            User user = userRepository.findByEmailOrNif(request.getIdentifier(), request.getIdentifier())
+                    .orElseThrow(() -> new UsernameNotFoundException("Utilisateur non trouvé"));
+
+            if (!EMAIL_PATTERN.matcher(request.getIdentifier()).matches() && !NIF_PATTERN.matcher(request.getIdentifier()).matches()) {
                 return AuthDTO.ApiResponse.builder()
                         .success(false)
-                        .message("Format email ou NIF invalide")
+                        .message("Identifiant invalide")
+                        .build();
+            }
+
+            if (user.getRole() != Role.USER) {
+                return AuthDTO.ApiResponse.builder()
+                        .success(false)
+                        .message("Accès non autorisé pour les utilisateurs non-contribuables")
                         .build();
             }
 
             authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(email, request.getPassword())
+                    new UsernamePasswordAuthenticationToken(
+                            request.getIdentifier(),
+                            request.getPassword()
+                    )
             );
-
-            User user = userRepository.findByEmail(email)
-                    .orElseThrow(() -> new UsernameNotFoundException("Utilisateur non trouvé"));
 
             if (!user.isEnabled()) {
                 return AuthDTO.ApiResponse.builder()
                         .success(false)
-                        .message("Compte non activé. Vérifiez votre email.")
+                        .message("Compte non activé. Veuillez vérifier votre email.")
                         .build();
             }
 
-            String jwtToken = jwtService.generateToken(user);
-
-            AuthDTO.AuthResponse authResponse = AuthDTO.AuthResponse.builder()
-                    .token(jwtToken)
-                    .email(user.getEmail())
-                    .nom(user.getNom())
-                    .role(user.getRole().name())
-                    .enabled(user.isEnabled())
-                    .build();
+            String jwtToken = jwtUtil.generateToken(user);
 
             return AuthDTO.ApiResponse.builder()
                     .success(true)
                     .message("Connexion réussie")
-                    .data(authResponse)
+                    .data(AuthDTO.AuthResponse.builder()
+                            .token(jwtToken)
+                            .email(user.getEmail())
+                            .nom(user.getNom())
+                            .role(user.getRole().name())
+                            .enabled(user.isEnabled())
+                            .build())
                     .build();
 
         } catch (Exception e) {
@@ -191,41 +196,56 @@ public class AuthService {
                         .build();
             }
 
-            if (!EMAIL_PATTERN.matcher(request.getIdentifier()).matches()) {
+            User user = userRepository.findByEmailOrNif(request.getIdentifier(), request.getIdentifier())
+                    .orElseThrow(() -> new UsernameNotFoundException("Utilisateur non trouvé"));
+
+            if (!EMAIL_PATTERN.matcher(request.getIdentifier()).matches() && !NIF_PATTERN.matcher(request.getIdentifier()).matches()) {
                 return AuthDTO.ApiResponse.builder()
                         .success(false)
-                        .message("Format email requis pour les administrateurs")
+                        .message("Identifiant invalide")
+                        .build();
+            }
+
+            if (user.getRole() != Role.ADMIN) {
+                return AuthDTO.ApiResponse.builder()
+                        .success(false)
+                        .message("Accès réservé aux administrateurs")
                         .build();
             }
 
             authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(request.getIdentifier(), request.getPassword())
+                    new UsernamePasswordAuthenticationToken(
+                            request.getIdentifier(),
+                            request.getPassword()
+                    )
             );
 
-            User admin = userRepository.findByEmailAndRole(request.getIdentifier(), Role.ADMIN)
-                    .orElseThrow(() -> new UsernameNotFoundException("Administrateur non trouvé"));
+            if (!user.isEnabled()) {
+                return AuthDTO.ApiResponse.builder()
+                        .success(false)
+                        .message("Compte non activé")
+                        .build();
+            }
 
-            String jwtToken = jwtService.generateToken(admin);
-
-            AuthDTO.AuthResponse authResponse = AuthDTO.AuthResponse.builder()
-                    .token(jwtToken)
-                    .email(admin.getEmail())
-                    .nom(admin.getNom())
-                    .role(admin.getRole().name())
-                    .enabled(admin.isEnabled())
-                    .build();
+            String jwtToken = jwtUtil.generateToken(user);
 
             return AuthDTO.ApiResponse.builder()
                     .success(true)
                     .message("Connexion administrateur réussie")
-                    .data(authResponse)
+                    .data(AuthDTO.AuthResponse.builder()
+                            .token(jwtToken)
+                            .email(user.getEmail())
+                            .nom(user.getNom())
+                            .role(user.getRole().name())
+                            .enabled(user.isEnabled())
+                            .build())
                     .build();
 
         } catch (Exception e) {
-            log.error("Erreur lors de la connexion admin: {}", e.getMessage());
+            log.error("Erreur lors de la connexion administrateur: {}", e.getMessage());
             return AuthDTO.ApiResponse.builder()
                     .success(false)
-                    .message("Email ou mot de passe incorrect")
+                    .message("Email/NIF ou mot de passe incorrect")
                     .build();
         }
     }
@@ -240,57 +260,38 @@ public class AuthService {
                         .build();
             }
 
-            String email;
-            if (EMAIL_PATTERN.matcher(request.getIdentifier()).matches()) {
-                email = request.getIdentifier();
-            } else if (NIF_PATTERN.matcher(request.getIdentifier()).matches()) {
-                Optional<User> userByNif = userRepository.findByNif(request.getIdentifier());
-                if (userByNif.isEmpty()) {
-                    return AuthDTO.ApiResponse.builder()
-                            .success(false)
-                            .message("Utilisateur non trouvé")
-                            .build();
-                }
-                email = userByNif.get().getEmail();
-            } else {
+            if (!EMAIL_PATTERN.matcher(request.getIdentifier()).matches() && !NIF_PATTERN.matcher(request.getIdentifier()).matches()) {
                 return AuthDTO.ApiResponse.builder()
-                        .success(false)
-                        .message("Format email ou NIF invalide")
-                        .build();
+                    .success(false)
+                    .message("Identifiant invalide")
+                    .build();
             }
 
-            Optional<User> user = userRepository.findByEmail(email);
-            if (user.isEmpty()) {
-                return AuthDTO.ApiResponse.builder()
-                        .success(false)
-                        .message("Utilisateur non trouvé")
-                        .build();
-            }
-
-            tokenRepository.deleteByEmailAndType(email, VerificationToken.TokenType.PASSWORD_RESET);
+            User user = userRepository.findByEmailOrNif(request.getIdentifier(), request.getIdentifier())
+                    .orElseThrow(() -> new UsernameNotFoundException("Utilisateur non trouvé"));
 
             String code = generateVerificationCode();
             VerificationToken token = VerificationToken.builder()
                     .token(code)
-                    .email(email)
-                    .expiryDate(LocalDateTime.now().plusMinutes(15))
+                    .email(user.getEmail())
                     .type(VerificationToken.TokenType.PASSWORD_RESET)
-                    .used(false)
+                    .expiryDate(LocalDateTime.now().plusMinutes(15))
                     .build();
 
+            tokenRepository.deleteByEmailAndType(user.getEmail(), VerificationToken.TokenType.PASSWORD_RESET);
             tokenRepository.save(token);
-            emailService.sendPasswordResetEmail(email, code);
+            emailService.sendPasswordResetEmail(user.getEmail(), code);
 
             return AuthDTO.ApiResponse.builder()
                     .success(true)
-                    .message("Code de réinitialisation envoyé à votre email")
+                    .message("Code de réinitialisation envoyé")
                     .build();
 
         } catch (Exception e) {
-            log.error("Erreur lors de la réinitialisation: {}", e.getMessage());
+            log.error("Erreur lors de la demande de réinitialisation: {}", e.getMessage());
             return AuthDTO.ApiResponse.builder()
                     .success(false)
-                    .message("Erreur lors de l'envoi du code")
+                    .message("Erreur lors de la demande")
                     .build();
         }
     }
@@ -304,7 +305,7 @@ public class AuthService {
             if (tokenOpt.isEmpty()) {
                 return AuthDTO.ApiResponse.builder()
                         .success(false)
-                        .message("Code invalide ou déjà utilisé")
+                        .message("Code invalide")
                         .build();
             }
 
@@ -320,14 +321,14 @@ public class AuthService {
             if (!token.getEmail().equals(request.getEmail())) {
                 return AuthDTO.ApiResponse.builder()
                         .success(false)
-                        .message("Code invalide pour cet email")
+                        .message("Code non associé à cet email")
                         .build();
             }
 
+            User user = userRepository.findByEmail(request.getEmail())
+                    .orElseThrow(() -> new UsernameNotFoundException("Utilisateur non trouvé"));
+
             if (token.getType() == VerificationToken.TokenType.EMAIL_VERIFICATION) {
-                User user = userRepository.findByEmail(request.getEmail())
-                        .orElseThrow(() -> new UsernameNotFoundException("Utilisateur non trouvé"));
-                
                 user.setEnabled(true);
                 userRepository.save(user);
             }

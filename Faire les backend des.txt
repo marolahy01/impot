@@ -1,0 +1,23 @@
+Faire les backend des components Suivants en utilisant spring-boot(Java 17) ,cpntrole Champ existe à Madagascar ,ne repete pas les frontend ,J'implementerai ,et faireaussi les admin ,admin Pas de register(Juste Login et reset) ,spring.datasource.url=jdbc:postgresql://postgres:5432/impotdb
+spring.datasource.username=marolahy
+spring.datasource.password=Maro2025!
+spring.datasource.driver-class-name=org.postgresql.Driver
+spring.jpa.hibernate.ddl-auto=update
+spring.jpa.show-sql=true
+spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.PostgreSQLDialect
+spring.cloud.config.enabled=false
+spring.docker.compose.enabled=true
+spring.docker.compose.file=docker-compose.yml
+spring.docker.compose.start.command=start
+spring.docker.compose.stop.command=stop
+spring.datasource.hikari.connection-timeout=20000
+spring.datasource.hikari.initialization-fail-timeout=0
+spring.mail.host=smtp.gmail.com
+spring.mail.port=465
+spring.mail.username=rmarolahyjeanruffin@gmail.com
+spring.mail.password=weamwazxujhocdxc
+spring.mail.properties.mail.smtp.auth=true
+spring.mail.properties.mail.smtp.ssl.enable=true
+spring.mail.properties.mail.smtp.starttls.enable=true   RECAPTCHA_SECRET_KEY=6Lfk5I8rAAAAAPjSl38PrJ0zfYYT3bKgVDT9XV0F
+RECAPTCHA_SITE_KEY=6Lfk5I8rAAAAANt_O7EMyRs9PEma7HK5l-zClTfR
+SKIP_PREFLIGHT_CHECK=true  code sans commentaire ,sans explication,complet,donnerpar fiechier les codes 

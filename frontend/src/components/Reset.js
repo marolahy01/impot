@@ -2,8 +2,8 @@ import React, { useState, useRef } from 'react';
 import { FaEnvelope, FaLock, FaEye, FaEyeSlash, FaCheckCircle, FaExclamationTriangle, FaArrowLeft, FaKey, FaShieldAlt } from 'react-icons/fa';
 import ReCAPTCHA from 'react-google-recaptcha';
 import { motion, AnimatePresence } from 'framer-motion';
+import axios from 'axios';
 import './Reset.css';
-
 
 const Reset = () => {
   const [formData, setFormData] = useState({});
@@ -11,7 +11,7 @@ const Reset = () => {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [errors, setErrors] = useState({});
   const [isLoading, setIsLoading] = useState(false);
-  const [resetStep, setResetStep] = useState(1); // 1: Email, 2: Code, 3: New Password
+  const [resetStep, setResetStep] = useState(1);
   const [showSuccess, setShowSuccess] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const recaptchaRef = useRef();
@@ -23,44 +23,26 @@ const Reset = () => {
     }
   };
 
-  const validateEmail = (email) => {
-    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-  };
-
-  const validateNIF = (nif) => {
-    return /^\d{10}$/.test(nif);
-  };
-
-  const validateCode = (code) => {
-    return /^\d{6}$/.test(code);
-  };
-
-  const validatePassword = (password) => {
-    return password.length >= 8 && /(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/.test(password);
-  };
-
   const validateForm = () => {
     const newErrors = {};
-    
     if (resetStep === 1) {
       if (!formData.identifier) {
         newErrors.identifier = 'Email ou NIF requis';
-      } else if (!validateEmail(formData.identifier) && !validateNIF(formData.identifier)) {
+      } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.identifier) && !/^\d{10}$/.test(formData.identifier)) {
         newErrors.identifier = 'Format email ou NIF invalide';
       }
     } else if (resetStep === 2) {
-      if (!formData.code || !validateCode(formData.code)) {
+      if (!formData.code || !/^\d{6}$/.test(formData.code)) {
         newErrors.code = 'Code à 6 chiffres requis';
       }
     } else if (resetStep === 3) {
-      if (!formData.newPassword || !validatePassword(formData.newPassword)) {
+      if (!formData.newPassword || !/(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}/.test(formData.newPassword)) {
         newErrors.newPassword = 'Mot de passe doit contenir 8+ caractères avec majuscule, minuscule et chiffre';
       }
       if (formData.newPassword !== formData.confirmPassword) {
         newErrors.confirmPassword = 'Les mots de passe ne correspondent pas';
       }
     }
-    
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -80,31 +62,62 @@ const Reset = () => {
 
   const handleSubmit = async () => {
     if (!validateForm()) return;
+    const recaptchaResponse = resetStep === 1 ? recaptchaRef.current.getValue() : null;
+    if (resetStep === 1 && !recaptchaResponse) {
+      setErrors({ ...errors, recaptcha: 'Veuillez compléter le reCAPTCHA' });
+      return;
+    }
+
     setIsLoading(true);
-    
-    setTimeout(() => {
-      setIsLoading(false);
+    try {
       if (resetStep === 1) {
+        const response = await axios.post('http://localhost:8080/api/auth/admin/reset-password', {
+          identifier: formData.identifier,
+          recaptchaResponse
+        });
+        if (!response.data.success) throw new Error(response.data.message);
         setResetStep(2);
         startCountdown();
       } else if (resetStep === 2) {
+        const response = await axios.post('http://localhost:8080/api/auth/user/verify-code', {
+          code: formData.code,
+          email: formData.identifier
+        });
+        if (!response.data.success) throw new Error(response.data.message);
         setResetStep(3);
-      } else {
+      } else if (resetStep === 3) {
+        const response = await axios.post('http://localhost:8080/api/auth/user/new-password', {
+          token: formData.code,
+          newPassword: formData.newPassword
+        });
+        if (!response.data.success) throw new Error(response.data.message);
         setShowSuccess(true);
         setTimeout(() => {
           window.location.href = '/login';
         }, 3000);
       }
-    }, 2000);
+    } catch (error) {
+      setErrors({ server: error.response?.data?.message || 'Erreur lors de la requête' });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const handleResendCode = () => {
+  const handleResendCode = async () => {
     if (countdown > 0) return;
     setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
+    try {
+      const response = await axios.post('http://localhost:8080/api/auth/admin/reset-password', {
+        identifier: formData.identifier,
+        recaptchaResponse: recaptchaRef.current.getValue()
+      });
+      if (!response.data.success) throw new Error(response.data.message);
       startCountdown();
-    }, 1000);
+    } catch (error) {
+      setErrors({ server: error.response?.data?.message || 'Erreur lors de l\'envoi' });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const getStepTitle = () => {
@@ -181,6 +194,13 @@ const Reset = () => {
               </motion.div>
             )}
 
+            {errors.server && (
+              <div className="error-message">
+                <FaExclamationTriangle />
+                {errors.server}
+              </div>
+            )}
+
             <div className="form">
               <AnimatePresence mode="wait">
                 {resetStep === 1 && (
@@ -210,7 +230,7 @@ const Reset = () => {
                       )}
                       {!errors.identifier && formData.identifier && (
                         <div className="helper-text">
-                          {validateEmail(formData.identifier) ? 'Format email valide' : validateNIF(formData.identifier) ? 'Format NIF valide' : 'Vérifiez le format'}
+                          {/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.identifier) ? 'Format email valide' : /^\d{10}$/.test(formData.identifier) ? 'Format NIF valide' : 'Vérifiez le format'}
                         </div>
                       )}
                     </div>
@@ -218,8 +238,14 @@ const Reset = () => {
                     <div className="recaptcha-container">
                       <ReCAPTCHA
                         ref={recaptchaRef}
-                        sitekey="6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI"
+                        sitekey="6LdENawrAAAAAFSbqCWCKpgEjzNBw6QCQaxN5RSp"
                       />
+                      {errors.recaptcha && (
+                        <div className="error-message">
+                          <FaExclamationTriangle />
+                          {errors.recaptcha}
+                        </div>
+                      )}
                     </div>
 
                     <div className="info-box">
