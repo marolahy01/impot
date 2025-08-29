@@ -79,3 +79,25 @@
 
 
 
+
+
+Verfication
+
+docker compose ps
+docker compose logs -f impot-postgres
+docker compose logs -f impot-backend
+
+
+
+
+
+
+DB à jour :
+
+sudo systemctl stop postgresql
+sudo systemctl disable postgresql
+
+
+
+docker compose down -v
+docker compose up --build

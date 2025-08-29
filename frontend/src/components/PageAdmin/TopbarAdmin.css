@@ -352,6 +352,7 @@
 
 .profile-section {
   position: relative;
+  height: 0px;
 }
 
 .profile-info {

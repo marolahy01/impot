@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { FiSearch, FiMessageCircle, FiBookOpen, FiHelpCircle, FiSend, FiPaperclip, FiEye, FiClock, FiCheck, FiX, FiFilter, FiDownload, FiPlay, FiFileText } from 'react-icons/fi';
 import './Assistance.css';
 
@@ -138,21 +138,30 @@ const Assistance = () => {
   };
 
   const getStatusIcon = (status) => {
-    switch(status) {
-      case 'Nouveau': return <FiClock className="status-icon new" />;
-      case 'En cours': return <FiEye className="status-icon progress" />;
-      case 'Résolu': return <FiCheck className="status-icon resolved" />;
-      case 'Fermé': return <FiX className="status-icon closed" />;
-      default: return <FiClock className="status-icon" />;
+    switch (status) {
+      case 'Nouveau':
+        return <FiClock className="status-icon new" />;
+      case 'En cours':
+        return <FiEye className="status-icon progress" />;
+      case 'Résolu':
+        return <FiCheck className="status-icon resolved" />;
+      case 'Fermé':
+        return <FiX className="status-icon closed" />;
+      default:
+        return <FiClock className="status-icon" />;
     }
   };
 
   const getTutorialIcon = (type) => {
-    switch(type) {
-      case 'video': return <FiPlay />;
-      case 'pdf': return <FiFileText />;
-      case 'interactive': return <FiBookOpen />;
-      default: return <FiFileText />;
+    switch (type) {
+      case 'video':
+        return <FiPlay />;
+      case 'pdf':
+        return <FiFileText />;
+      case 'interactive':
+        return <FiBookOpen />;
+      default:
+        return <FiFileText />;
     }
   };
 

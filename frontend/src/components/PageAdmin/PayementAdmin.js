@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   FaCheckCircle, 
   FaClock, 
@@ -8,22 +8,17 @@ import {
   FaUniversity,
   FaMoneyBillWave,
   FaSearch,
-  FaFilter,
-  FaDownload,
   FaEye,
   FaEdit,
   FaExclamationTriangle,
   FaFilePdf,
   FaFileExcel,
   FaChartPie,
-  FaCalendarAlt
 } from 'react-icons/fa';
 import {
   PieChart,
   Pie,
   Cell,
-  BarChart,
-  Bar,
   LineChart,
   Line,
   XAxis,
@@ -40,7 +35,6 @@ const PayementAdmin = () => {
   const [paiements, setPaiements] = useState([]);
   const [filteredPaiements, setFilteredPaiements] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
-  const [filterStatus, setFilterStatus] = useState('all');
   const [filterMethod, setFilterMethod] = useState('all');
   const [filterPeriod, setFilterPeriod] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
@@ -58,15 +52,7 @@ const PayementAdmin = () => {
   const [paymentMethodStats, setPaymentMethodStats] = useState([]);
   const [monthlyTrends, setMonthlyTrends] = useState([]);
 
-  useEffect(() => {
-    loadPaiements();
-  }, []);
-
-  useEffect(() => {
-    applyFilters();
-  }, [searchTerm, filterStatus, filterMethod, filterPeriod, paiements, activeTab]);
-
-  const loadPaiements = () => {
+  const loadPaiements = useCallback(() => {
     const mockPaiements = [
       {
         id: 'PAY-2024-001',
@@ -153,7 +139,7 @@ const PayementAdmin = () => {
     calculateStats(mockPaiements);
     generatePaymentMethodStats(mockPaiements);
     generateMonthlyTrends(mockPaiements);
-  };
+  }, []);
 
   const calculateStats = (data) => {
     const stats = {
@@ -209,7 +195,7 @@ const PayementAdmin = () => {
 
     const trends = Object.keys(monthlyData).sort().map(month => ({
       month: month,
-      amount: monthlyData[month] / 1000000 // Convertir en millions
+      amount: monthlyData[month] / 1000000
     }));
 
     setMonthlyTrends(trends);
@@ -226,33 +212,39 @@ const PayementAdmin = () => {
     return colors[method] || '#95a5a6';
   };
 
-  const applyFilters = () => {
+  const applyFilters = useCallback(() => {
     let filtered = paiements.filter(paiement => {
       const matchesSearch = paiement.contribuable.toLowerCase().includes(searchTerm.toLowerCase()) ||
                            paiement.nif.toLowerCase().includes(searchTerm.toLowerCase()) ||
                            paiement.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
                            paiement.reference.toLowerCase().includes(searchTerm.toLowerCase());
       
-      const matchesStatus = filterStatus === 'all' || paiement.status === filterStatus;
       const matchesMethod = filterMethod === 'all' || paiement.methodePaiement === filterMethod;
       const matchesPeriod = filterPeriod === 'all' || 
                            (paiement.dateValidation || paiement.dateCreation).includes(filterPeriod);
 
-      // Filtrer par onglet actif
       if (activeTab === 'confirmed') {
-        return paiement.status === 'confirme' && matchesSearch && matchesStatus && matchesMethod && matchesPeriod;
+        return paiement.status === 'confirme' && matchesSearch && matchesMethod && matchesPeriod;
       } else if (activeTab === 'pending') {
-        return paiement.status === 'en_attente' && matchesSearch && matchesStatus && matchesMethod && matchesPeriod;
+        return paiement.status === 'en_attente' && matchesSearch && matchesMethod && matchesPeriod;
       } else if (activeTab === 'failed') {
-        return paiement.status === 'echec' && matchesSearch && matchesStatus && matchesMethod && matchesPeriod;
+        return paiement.status === 'echec' && matchesSearch && matchesMethod && matchesPeriod;
       }
 
-      return matchesSearch && matchesStatus && matchesMethod && matchesPeriod;
+      return matchesSearch && matchesMethod && matchesPeriod;
     });
 
     setFilteredPaiements(filtered);
     setCurrentPage(1);
-  };
+  }, [searchTerm, filterMethod, filterPeriod, paiements, activeTab, generatePaymentMethodStats]);
+
+  useEffect(() => {
+    loadPaiements();
+  }, [loadPaiements]);
+
+  useEffect(() => {
+    applyFilters();
+  }, [applyFilters]);
 
   const formatAmount = (amount) => {
     return new Intl.NumberFormat('fr-FR').format(amount) + ' Ar';

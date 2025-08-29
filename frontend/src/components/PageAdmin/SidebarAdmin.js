@@ -52,7 +52,7 @@ const SidebarAdmin = () => {
       <div className={`sidebar ${isOpen ? 'open' : ''}`}>
         <div className="sidebar-header">
           <div className="logo">
-            <h2></h2>
+            <h2>Administration</h2>
           </div>
         </div>
 

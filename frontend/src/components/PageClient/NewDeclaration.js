@@ -121,6 +121,8 @@ function NewDeclaration() {
         break;
       case 3:
         break;
+      default:
+        break;
     }
     
     setValidationErrors(errors);

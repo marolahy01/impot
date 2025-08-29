@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   FaPlus, 
   FaFileAlt, 
@@ -44,15 +44,7 @@ const DeclarationAdmin = () => {
     validatedAmount: 0
   });
 
-  useEffect(() => {
-    loadDeclarations();
-  }, []); // Empty dependency array as loadDeclarations is stable
-
-  useEffect(() => {
-    applyFilters();
-  }, [searchTerm, filterStatus, filterType, filterPeriod, declarations, applyFilters]);
-
-  const loadDeclarations = () => {
+  const loadDeclarations = useCallback(() => {
     const mockDeclarations = [
       {
         id: 'DEC-2024-001',
@@ -113,7 +105,7 @@ const DeclarationAdmin = () => {
 
     setDeclarations(mockDeclarations);
     calculateStats(mockDeclarations);
-  };
+  }, []);
 
   const calculateStats = (data) => {
     const stats = {
@@ -127,7 +119,7 @@ const DeclarationAdmin = () => {
     setStats(stats);
   };
 
-  const applyFilters = () => {
+  const applyFilters = useCallback(() => {
     let filtered = declarations.filter(declaration => {
       const matchesSearch = declaration.contribuable.toLowerCase().includes(searchTerm.toLowerCase()) ||
                            declaration.nif.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -142,7 +134,15 @@ const DeclarationAdmin = () => {
 
     setFilteredDeclarations(filtered);
     setCurrentPage(1);
-  };
+  }, [searchTerm, filterStatus, filterType, filterPeriod, declarations]);
+
+  useEffect(() => {
+    loadDeclarations();
+  }, [loadDeclarations]);
+
+  useEffect(() => {
+    applyFilters();
+  }, [applyFilters]);
 
   const handleNewDeclaration = (e) => {
     e.preventDefault();

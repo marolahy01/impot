@@ -1,9 +1,9 @@
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import { FaUser, FaLock, FaEye, FaEyeSlash, FaCheckCircle, FaExclamationTriangle } from 'react-icons/fa';
-import ReCAPTCHA from 'react-google-recaptcha';
 import { motion } from 'framer-motion';
 import axios from 'axios';
-import './Login.css';
+import ReCAPTCHA from 'react-google-recaptcha';
+import './Auth.css';
 
 const Login = () => {
   const [formData, setFormData] = useState({ identifier: '', password: '' });
@@ -11,7 +11,7 @@ const Login = () => {
   const [errors, setErrors] = useState({});
   const [isLoading, setIsLoading] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
-  const recaptchaRef = useRef();
+  const [recaptchaToken, setRecaptchaToken] = useState('');
 
   const handleInputChange = (field, value) => {
     setFormData({ ...formData, [field]: value });
@@ -24,34 +24,44 @@ const Login = () => {
     const newErrors = {};
     if (!formData.identifier) newErrors.identifier = 'Email ou NIF requis';
     if (!formData.password) newErrors.password = 'Mot de passe requis';
+    if (!recaptchaToken) newErrors.recaptcha = 'Veuillez vérifier le reCAPTCHA';
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
   const handleSubmit = async () => {
     if (!validateForm()) return;
-    const recaptchaResponse = recaptchaRef.current.getValue();
-    if (!recaptchaResponse) {
-      setErrors({ ...errors, recaptcha: 'Veuillez compléter le reCAPTCHA' });
-      return;
-    }
 
     setIsLoading(true);
     try {
-      const response = await axios.post('http://localhost:8080/api/auth/user/login', {
+      const response = await axios.post(`${process.env.REACT_APP_API_URL}/api/auth/user/login`, {
         identifier: formData.identifier,
         password: formData.password,
-        recaptchaResponse
+        recaptchaToken,
+      }, {
+        headers: { 'Content-Type': 'application/json' },
       });
-      localStorage.setItem('token', response.data.data.token);
-      setIsLoading(false);
-      setShowSuccess(true);
-      setTimeout(() => {
-        window.location.href = '/dashboard';
-      }, 3000);
+      if (response.data.success) {
+        localStorage.setItem('token', response.data.data.token);
+        setShowSuccess(true);
+        setTimeout(() => {
+          window.location.href = '/client/dashboard';
+        }, 3000);
+      } else {
+        throw new Error(response.data.message || 'Erreur lors de la connexion');
+      }
     } catch (error) {
+      console.error('Login error:', error);
+      setErrors({ server: error.response?.data?.message || 'Erreur de connexion au serveur. Vérifiez votre réseau ou réessayez.' });
+    } finally {
       setIsLoading(false);
-      setErrors({ server: error.response?.data?.message || 'Erreur lors de la connexion' });
+    }
+  };
+
+  const handleRecaptchaChange = (token) => {
+    setRecaptchaToken(token);
+    if (errors.recaptcha) {
+      setErrors({ ...errors, recaptcha: null });
     }
   };
 
@@ -61,9 +71,7 @@ const Login = () => {
         <div className="left-panel">
           <div className="logo"></div>
           <h1 className="left-title">Centre Fiscal A</h1>
-          <p className="left-subtitle">
-            Système ISI - Gestion sécurisée de vos déclarations fiscales
-          </p>
+          <p className="left-subtitle">Système ISI - Gestion sécurisée de vos déclarations fiscales</p>
         </div>
         <div className="right-panel">
           <motion.div
@@ -76,15 +84,15 @@ const Login = () => {
 
             {showSuccess && (
               <motion.div
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
                 className="success-message"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.5 }}
               >
                 <FaCheckCircle />
-                Connexion réussie ! Redirection en cours...
+                Connexion réussie ! Redirection...
               </motion.div>
             )}
-
             {errors.server && (
               <div className="error-message">
                 <FaExclamationTriangle />
@@ -123,8 +131,8 @@ const Login = () => {
                   onChange={(e) => handleInputChange('password', e.target.value)}
                   className={`input ${errors.password ? 'input-error' : ''}`}
                 />
-                <div 
-                  className="eye-icon" 
+                <div
+                  className="eye-icon"
                   onClick={() => setShowPassword(!showPassword)}
                 >
                   {showPassword ? <FaEyeSlash /> : <FaEye />}
@@ -137,18 +145,17 @@ const Login = () => {
                 )}
               </div>
 
-              <div className="recaptcha-container">
-                <ReCAPTCHA
-                  ref={recaptchaRef}
-                  sitekey="6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI"
-                />
-                {errors.recaptcha && (
-                  <div className="error-message">
-                    <FaExclamationTriangle />
-                    {errors.recaptcha}
-                  </div>
-                )}
-              </div>
+              <ReCAPTCHA
+                sitekey={process.env.REACT_APP_RECAPTCHA_KEY}
+                onChange={handleRecaptchaChange}
+                className={errors.recaptcha ? 'recaptcha-error' : ''}
+              />
+              {errors.recaptcha && (
+                <div className="error-message">
+                  <FaExclamationTriangle />
+                  {errors.recaptcha}
+                </div>
+              )}
 
               <button
                 onClick={handleSubmit}

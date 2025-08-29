@@ -9,6 +9,32 @@ psql -U marolahy -d impotdb
 
 
 
+
+DB à jour :
+
+sudo systemctl stop postgresql
+sudo systemctl disable postgresql
+
+
+
+docker compose down -v
+docker compose up --build
+
+
+
+docker exec -it impot-postgres psql -U marolahy -d impotdb
+
+
+
+
+Teste Connectivité :  docker compose -f docker-compose.yml up -d
+
+
+
+docker compose build impot-backend
+docker compose up -d impot-backend
+
+
 lancer docker lancer:
 
 newgrp docker

@@ -1,18 +1,51 @@
-import React, { useState, useRef } from 'react';
-import { FaUser, FaLock, FaEye, FaEyeSlash, FaEnvelope, FaPhone, FaBuilding, FaCheckCircle, FaExclamationTriangle, FaKey } from 'react-icons/fa';
-import ReCAPTCHA from 'react-google-recaptcha';
+import React, { useState, useEffect, useMemo } from 'react';
+import { FaUser, FaLock, FaEye, FaEyeSlash, FaCheckCircle, FaExclamationTriangle, FaPhone, FaEnvelope, FaMapMarkerAlt, FaIdCard } from 'react-icons/fa';
 import { motion, AnimatePresence } from 'framer-motion';
 import axios from 'axios';
-import './Register.css';
+import ReCAPTCHA from 'react-google-recaptcha';
+import './Auth.css';
 
 const Register = () => {
   const [formData, setFormData] = useState({});
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [errors, setErrors] = useState({});
   const [isLoading, setIsLoading] = useState(false);
   const [registerStep, setRegisterStep] = useState(1);
   const [showSuccess, setShowSuccess] = useState(false);
-  const recaptchaRef = useRef();
+  const [recaptchaToken, setRecaptchaToken] = useState('');
+  const [regions, setRegions] = useState([]);
+  const [districts, setDistricts] = useState([]);
+
+  const madagascarRegions = useMemo(() => ({
+    'Analamanga': ['Antananarivo-Renivohitra', 'Antananarivo-Avaradrano', 'Ambohidratrimo', 'Anjozorobe', 'Ankazobe', 'Manjakandriana'],
+    'Vakinankaratra': ['Antsirabe I', 'Antsirabe II', 'Ambatolampy', 'Antanifotsy', 'Betafo', 'Faratsiho', 'Mandoto'],
+    'Itasy': ['Miarinarivo', 'Arivonimamo', 'Soavinandriana', 'Tsiroanomandidy'],
+    'Bongolava': ['Tsiroanomandidy', 'Fenoarivohitra'],
+    'Haute Matsiatra': ['Fianarantsoa', 'Ambositra', 'Ambatofinandrahana', 'Ikalamavony', 'Lalangina', 'Isandra', 'Vohibato'],
+    'Amoron\'i Mania': ['Ambositra', 'Fandriana', 'Manandriana', 'Ambohimahasoa'],
+    'Vatovavy-Fitovinany': ['Mananjary', 'Manakara', 'Vohipeno', 'Farafangana', 'Vangaindrano', 'Ifanadiana', 'Nosy Varika'],
+    'Ihorombe': ['Ihosy', 'Ivohibe'],
+    'Atsimo-Atsinanana': ['Farafangana', 'Vangaindrano', 'Vohipeno', 'Befotaka', 'Midongy du Sud'],
+    'Atsinanana': ['Tamatave', 'Brickaville', 'Vatomandry', 'Mahanoro', 'Marolambo'],
+    'Analanjirofo': ['Fenerive Est', 'Vavatenina', 'Soanierana-Ivongo', 'Sainte Marie', 'Maroantsetra', 'Mananara Nord'],
+    'Alaotra-Mangoro': ['Ambatondrazaka', 'Moramanga', 'Anosibe An\'Ala', 'Amparafaravola', 'Andilamena'],
+    'Boeny': ['Majunga', 'Ambato-Boeni', 'Soalala', 'Mitsinjo', 'Marovoay', 'Kandreho'],
+    'Sofia': ['Antsohihy', 'Mandritsara', 'Befandriana-Nord', 'Bealanana', 'Port-Bergé', 'Analalava', 'Mampikony'],
+    'Betsiboka': ['Kandreho', 'Maevatanana', 'Tsaratanana'],
+    'Melaky': ['Maintirano', 'Antsalova', 'Besalampy', 'Morafenobe'],
+    'Atsimo-Andrefana': ['Toliara', 'Sakaraha', 'Ankazoabo', 'Morombe', 'Betioky', 'Ampanihy', 'Beloha'],
+    'Androy': ['Ambovombe', 'Bekily', 'Beloha', 'Tsihombe'],
+    'Anosy': ['Fort Dauphin', 'Amboasary Sud', 'Betroka', 'Taolanaro'],
+    'Menabe': ['Morondava', 'Mahabo', 'Belo sur Tsiribihina', 'Miandrivazo'],
+    'Diana': ['Antsiranana', 'Ambanja', 'Nosy Be', 'Ambilobe', 'Vohemar'],
+    'Sava': ['Sambava', 'Vohemar', 'Andapa', 'Antalaha']
+  }), []);
+
+  useEffect(() => {
+    setRegions(Object.keys(madagascarRegions));
+    setDistricts(madagascarRegions[formData.region] || []);
+  }, [formData.region, madagascarRegions]);
 
   const handleInputChange = (field, value) => {
     setFormData({ ...formData, [field]: value });
@@ -25,16 +58,24 @@ const Register = () => {
     const newErrors = {};
     if (registerStep === 1) {
       if (!formData.nom) newErrors.nom = 'Nom requis';
-      if (!formData.nif || !/^\d{10}$/.test(formData.nif)) newErrors.nif = 'NIF doit contenir 10 chiffres';
-      if (!formData.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) newErrors.email = 'Email invalide';
-      if (!formData.telephone || !/^(032|033|034|038)\d{7}$/.test(formData.telephone)) newErrors.telephone = 'Numéro malgache requis';
+      if (!formData.prenoms) newErrors.prenoms = 'Prénoms requis';
+      if (!formData.nif || !/^\d{10}$/.test(formData.nif)) newErrors.nif = 'NIF (10 chiffres) requis';
+      if (!formData.cin || !/^\d{12}$/.test(formData.cin)) newErrors.cin = 'CIN (12 chiffres) requis';
     } else if (registerStep === 2) {
-      if (!formData.password || !/(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}/.test(formData.password)) newErrors.password = 'Mot de passe min 8 caractères avec majuscule, minuscule, chiffre';
-      if (formData.password !== formData.confirmPassword) newErrors.confirmPassword = 'Les mots de passe ne correspondent pas';
+      if (!formData.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) newErrors.email = 'Email valide requis';
+      if (!formData.telephone || !/^\d{10}$/.test(formData.telephone)) newErrors.telephone = 'Numéro de téléphone (10 chiffres) requis';
     } else if (registerStep === 3) {
-      if (!formData.acceptCGU) newErrors.acceptCGU = 'Veuillez accepter les CGU';
+      if (!formData.region) newErrors.region = 'Région requise';
+      if (!formData.district) newErrors.district = 'District requis';
     } else if (registerStep === 4) {
-      if (!formData.code || !/^\d{6}$/.test(formData.code)) newErrors.code = 'Code à 6 chiffres requis';
+      if (!formData.password || !/(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}/.test(formData.password)) {
+        newErrors.password = 'Mot de passe doit contenir 8+ caractères avec majuscule, minuscule et chiffre';
+      }
+      if (formData.password !== formData.confirmPassword) {
+        newErrors.confirmPassword = 'Les mots de passe ne correspondent pas';
+      }
+      if (!formData.acceptCGU) newErrors.acceptCGU = 'Vous devez accepter les CGU';
+      if (!recaptchaToken) newErrors.recaptcha = 'Veuillez vérifier le reCAPTCHA';
     }
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -43,46 +84,45 @@ const Register = () => {
   const handleSubmit = async () => {
     if (!validateForm()) return;
     setIsLoading(true);
-
     try {
-      if (registerStep === 1) {
-        const response = await axios.post('http://localhost:8080/api/auth/user/register', {
+      if (registerStep < 4) {
+        setRegisterStep(registerStep + 1);
+        setIsLoading(false);
+      } else {
+        const response = await axios.post(`${process.env.REACT_APP_API_URL}/api/auth/user/register`, {
           nom: formData.nom,
+          prenoms: formData.prenoms,
           nif: formData.nif,
+          cin: formData.cin,
           email: formData.email,
           telephone: formData.telephone,
-          recaptchaResponse: recaptchaRef.current.getValue()
-        });
-        if (!response.data.success) throw new Error(response.data.message);
-        setRegisterStep(2);
-      } else if (registerStep === 2) {
-        setRegisterStep(3);
-      } else if (registerStep === 3) {
-        const response = await axios.post('http://localhost:8080/api/auth/user/register', {
-          nom: formData.nom,
-          nif: formData.nif,
-          email: formData.email,
-          telephone: formData.telephone,
+          region: formData.region,
+          district: formData.district,
           password: formData.password,
-          recaptchaResponse: recaptchaRef.current.getValue()
+          recaptchaToken
+        }, {
+          headers: { 'Content-Type': 'application/json' },
         });
-        if (!response.data.success) throw new Error(response.data.message);
-        setRegisterStep(4);
-      } else if (registerStep === 4) {
-        const response = await axios.post('http://localhost:8080/api/auth/user/verify-code', {
-          code: formData.code,
-          email: formData.email
-        });
-        if (!response.data.success) throw new Error(response.data.message);
-        setShowSuccess(true);
-        setTimeout(() => {
-          window.location.href = '/login';
-        }, 3000);
+        if (response.data.success) {
+          setShowSuccess(true);
+          setTimeout(() => {
+            window.location.href = '/login';
+          }, 3000);
+        } else {
+          throw new Error(response.data.message || 'Erreur lors de l\'inscription');
+        }
       }
     } catch (error) {
-      setErrors({ server: error.response?.data?.message || 'Erreur lors de la requête' });
-    } finally {
+      console.error('Register error:', error);
+      setErrors({ server: error.response?.data?.message || 'Erreur d\'inscription au serveur. Vérifiez vos données ou réessayez.' });
       setIsLoading(false);
+    }
+  };
+
+  const handleRecaptchaChange = (token) => {
+    setRecaptchaToken(token);
+    if (errors.recaptcha) {
+      setErrors({ ...errors, recaptcha: null });
     }
   };
 
@@ -91,10 +131,8 @@ const Register = () => {
       <div className="auth-wrapper">
         <div className="left-panel">
           <div className="logo"></div>
-          <h1 className="left-title">Rejoignez-nous</h1>
-          <p className="left-subtitle">
-            Créez votre compte en quelques étapes simples et sécurisées
-          </p>
+          <h1 className="left-title">Centre Fiscal A</h1>
+          <p className="left-subtitle">Système ISI - Créez votre compte contribuable</p>
         </div>
         <div className="right-panel">
           <motion.div
@@ -102,33 +140,20 @@ const Register = () => {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5 }}
           >
-            <h2 className="form-title">Créer un compte Contribuable</h2>
-            <p className="form-subtitle">Vos informations restent confidentielles et sécurisées</p>
-
-            <div className="progress-bar">
-              {[1, 2, 3, 4].map((step, i) => (
-                <React.Fragment key={step}>
-                  <div className={`progress-step ${step <= registerStep ? 'progress-step-active' : 'progress-step-inactive'}`}>
-                    {step <= registerStep ? '✓' : step}
-                  </div>
-                  {i < 3 && (
-                    <div className={`progress-line ${step < registerStep ? 'progress-line-active' : ''}`} />
-                  )}
-                </React.Fragment>
-              ))}
-            </div>
+            <h2 className="form-title">Inscription Sécurisée 🔒</h2>
+            <p className="form-subtitle">Étape {registerStep} sur 4</p>
 
             {showSuccess && (
               <motion.div
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
                 className="success-message"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.5 }}
               >
                 <FaCheckCircle />
-                Compte créé avec succès ! Veuillez vérifier votre email pour l'activer.
+                Inscription réussie ! Redirection...
               </motion.div>
             )}
-
             {errors.server && (
               <div className="error-message">
                 <FaExclamationTriangle />
@@ -137,20 +162,21 @@ const Register = () => {
             )}
 
             <div className="form">
-              <AnimatePresence mode="wait">
+              <AnimatePresence>
                 {registerStep === 1 && (
                   <motion.div
-                    key="step1"
-                    initial={{ opacity: 0, x: 50 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -50 }}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
                     transition={{ duration: 0.3 }}
                   >
                     <div className="input-group">
-                      <div className="input-icon"><FaUser /></div>
+                      <div className="input-icon">
+                        <FaUser />
+                      </div>
                       <input
                         type="text"
-                        placeholder="Nom complet"
+                        placeholder="Nom"
                         value={formData.nom || ''}
                         onChange={(e) => handleInputChange('nom', e.target.value)}
                         className={`input ${errors.nom ? 'input-error' : ''}`}
@@ -162,9 +188,28 @@ const Register = () => {
                         </div>
                       )}
                     </div>
-
                     <div className="input-group">
-                      <div className="input-icon"><FaBuilding /></div>
+                      <div className="input-icon">
+                        <FaUser />
+                      </div>
+                      <input
+                        type="text"
+                        placeholder="Prénoms"
+                        value={formData.prenoms || ''}
+                        onChange={(e) => handleInputChange('prenoms', e.target.value)}
+                        className={`input ${errors.prenoms ? 'input-error' : ''}`}
+                      />
+                      {errors.prenoms && (
+                        <div className="error-message">
+                          <FaExclamationTriangle />
+                          {errors.prenoms}
+                        </div>
+                      )}
+                    </div>
+                    <div className="input-group">
+                      <div className="input-icon">
+                        <FaIdCard />
+                      </div>
                       <input
                         type="text"
                         placeholder="NIF (10 chiffres)"
@@ -178,13 +223,39 @@ const Register = () => {
                           {errors.nif}
                         </div>
                       )}
-                      {!errors.nif && (
-                        <div className="helper-text">Le NIF contient exactement 10 chiffres</div>
+                    </div>
+                    <div className="input-group">
+                      <div className="input-icon">
+                        <FaIdCard />
+                      </div>
+                      <input
+                        type="text"
+                        placeholder="CIN (12 chiffres)"
+                        value={formData.cin || ''}
+                        onChange={(e) => handleInputChange('cin', e.target.value)}
+                        className={`input ${errors.cin ? 'input-error' : ''}`}
+                      />
+                      {errors.cin && (
+                        <div className="error-message">
+                          <FaExclamationTriangle />
+                          {errors.cin}
+                        </div>
                       )}
                     </div>
+                  </motion.div>
+                )}
 
+                {registerStep === 2 && (
+                  <motion.div
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.3 }}
+                  >
                     <div className="input-group">
-                      <div className="input-icon"><FaEnvelope /></div>
+                      <div className="input-icon">
+                        <FaEnvelope />
+                      </div>
                       <input
                         type="email"
                         placeholder="Email"
@@ -199,12 +270,13 @@ const Register = () => {
                         </div>
                       )}
                     </div>
-
                     <div className="input-group">
-                      <div className="input-icon"><FaPhone /></div>
+                      <div className="input-icon">
+                        <FaPhone />
+                      </div>
                       <input
                         type="text"
-                        placeholder="Téléphone"
+                        placeholder="Téléphone (10 chiffres)"
                         value={formData.telephone || ''}
                         onChange={(e) => handleInputChange('telephone', e.target.value)}
                         className={`input ${errors.telephone ? 'input-error' : ''}`}
@@ -219,16 +291,73 @@ const Register = () => {
                   </motion.div>
                 )}
 
-                {registerStep === 2 && (
+                {registerStep === 3 && (
                   <motion.div
-                    key="step2"
-                    initial={{ opacity: 0, x: 50 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -50 }}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
                     transition={{ duration: 0.3 }}
                   >
                     <div className="input-group">
-                      <div className="input-icon"><FaLock /></div>
+                      <div className="input-icon">
+                        <FaMapMarkerAlt />
+                      </div>
+                      <select
+                        value={formData.region || ''}
+                        onChange={(e) => handleInputChange('region', e.target.value)}
+                        className={`input ${errors.region ? 'input-error' : ''}`}
+                      >
+                        <option value="">Sélectionnez une région</option>
+                        {regions.map((region) => (
+                          <option key={region} value={region}>
+                            {region}
+                          </option>
+                        ))}
+                      </select>
+                      {errors.region && (
+                        <div className="error-message">
+                          <FaExclamationTriangle />
+                          {errors.region}
+                        </div>
+                      )}
+                    </div>
+                    <div className="input-group">
+                      <div className="input-icon">
+                        <FaMapMarkerAlt />
+                      </div>
+                      <select
+                        value={formData.district || ''}
+                        onChange={(e) => handleInputChange('district', e.target.value)}
+                        className={`input ${errors.district ? 'input-error' : ''}`}
+                      >
+                        <option value="">Sélectionnez un district</option>
+                        {districts.map((district) => (
+                          <option key={district} value={district}>
+                            {district}
+                          </option>
+                        ))}
+                      </select>
+                      {errors.district && (
+                        <div className="error-message">
+                          <FaExclamationTriangle />
+                          {errors.district}
+                        </div>
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+
+                {registerStep === 4 && (
+                  <motion.div
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.3 }}
+                  >
+                    <div className="input-group">
+                      <div className="input-icon">
+                        <FaLock />
+                      </div>
                       <input
                         type={showPassword ? 'text' : 'password'}
                         placeholder="Mot de passe"
@@ -236,7 +365,10 @@ const Register = () => {
                         onChange={(e) => handleInputChange('password', e.target.value)}
                         className={`input ${errors.password ? 'input-error' : ''}`}
                       />
-                      <div className="eye-icon" onClick={() => setShowPassword(!showPassword)}>
+                      <div
+                        className="eye-icon"
+                        onClick={() => setShowPassword(!showPassword)}
+                      >
                         {showPassword ? <FaEyeSlash /> : <FaEye />}
                       </div>
                       {errors.password && (
@@ -245,20 +377,24 @@ const Register = () => {
                           {errors.password}
                         </div>
                       )}
-                      {!errors.password && (
-                        <div className="helper-text">Minimum 8 caractères avec lettres et chiffres</div>
-                      )}
                     </div>
-
                     <div className="input-group">
-                      <div className="input-icon"><FaLock /></div>
+                      <div className="input-icon">
+                        <FaLock />
+                      </div>
                       <input
-                        type="password"
+                        type={showConfirmPassword ? 'text' : 'password'}
                         placeholder="Confirmer le mot de passe"
                         value={formData.confirmPassword || ''}
                         onChange={(e) => handleInputChange('confirmPassword', e.target.value)}
                         className={`input ${errors.confirmPassword ? 'input-error' : ''}`}
                       />
+                      <div
+                        className="eye-icon"
+                        onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                      >
+                        {showConfirmPassword ? <FaEyeSlash /> : <FaEye />}
+                      </div>
                       {errors.confirmPassword && (
                         <div className="error-message">
                           <FaExclamationTriangle />
@@ -266,17 +402,23 @@ const Register = () => {
                         </div>
                       )}
                     </div>
-                  </motion.div>
-                )}
-
-                {registerStep === 3 && (
-                  <motion.div
-                    key="step3"
-                    initial={{ opacity: 0, x: 50 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -50 }}
-                    transition={{ duration: 0.3 }}
-                  >
+                    <div className="password-strength">
+                      <h4>Critères du mot de passe :</h4>
+                      <div className="criteria">
+                        <div className={`criterion ${formData.password && formData.password.length >= 8 ? 'valid' : ''}`}>
+                          <span>✓</span> Au moins 8 caractères
+                        </div>
+                        <div className={`criterion ${formData.password && /(?=.*[a-z])/.test(formData.password) ? 'valid' : ''}`}>
+                          <span>✓</span> Une lettre minuscule
+                        </div>
+                        <div className={`criterion ${formData.password && /(?=.*[A-Z])/.test(formData.password) ? 'valid' : ''}`}>
+                          <span>✓</span> Une lettre majuscule
+                        </div>
+                        <div className={`criterion ${formData.password && /(?=.*\d)/.test(formData.password) ? 'valid' : ''}`}>
+                          <span>✓</span> Un chiffre
+                        </div>
+                      </div>
+                    </div>
                     <div className="checkbox">
                       <input
                         type="checkbox"
@@ -285,7 +427,7 @@ const Register = () => {
                         onChange={(e) => handleInputChange('acceptCGU', e.target.checked)}
                       />
                       <label htmlFor="cgu" className="checkbox-label">
-                        J'accepte les <button style={{ color: '#007bff', background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer', padding: 0 }} onClick={() => alert('Afficher les Conditions Générales d\'Utilisation')}>Conditions Générales d'Utilisation</button> et 
+                        J'accepte les <button style={{ color: '#007bff', background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer', padding: 0 }} onClick={() => alert('Afficher les Conditions Générales d\'Utilisation')}>Conditions Générales d\'Utilisation</button> et 
                         la <button style={{ color: '#007bff', background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer', padding: 0 }} onClick={() => alert('Afficher la Politique de Confidentialité')}>Politique de Confidentialité</button>
                       </label>
                     </div>
@@ -295,41 +437,17 @@ const Register = () => {
                         {errors.acceptCGU}
                       </div>
                     )}
-
-                    <div className="recaptcha-container">
-                      <ReCAPTCHA
-                        ref={recaptchaRef}
-                        sitekey="6LdENawrAAAAAFSbqCWCKpgEjzNBw6QCQaxN5RSp"
-                      />
-                    </div>
-                  </motion.div>
-                )}
-
-                {registerStep === 4 && (
-                  <motion.div
-                    key="step4"
-                    initial={{ opacity: 0, x: 50 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -50 }}
-                    transition={{ duration: 0.3 }}
-                  >
-                    <div className="input-group">
-                      <div className="input-icon"><FaKey /></div>
-                      <input
-                        type="text"
-                        placeholder="Code de vérification à 6 chiffres"
-                        value={formData.code || ''}
-                        onChange={(e) => handleInputChange('code', e.target.value.replace(/\D/g, '').slice(0, 6))}
-                        className={`input ${errors.code ? 'input-error' : ''}`}
-                        maxLength="6"
-                      />
-                      {errors.code && (
-                        <div className="error-message">
-                          <FaExclamationTriangle />
-                          {errors.code}
-                        </div>
-                      )}
-                    </div>
+                    <ReCAPTCHA
+                      sitekey={process.env.REACT_APP_RECAPTCHA_KEY}
+                      onChange={handleRecaptchaChange}
+                      className={errors.recaptcha ? 'recaptcha-error' : ''}
+                    />
+                    {errors.recaptcha && (
+                      <div className="error-message">
+                        <FaExclamationTriangle />
+                        {errors.recaptcha}
+                      </div>
+                    )}
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -349,12 +467,7 @@ const Register = () => {
                   disabled={isLoading}
                   className={`button ${isLoading ? 'button-loading' : ''}`}
                 >
-                  {isLoading 
-                    ? '🔄 Traitement...' 
-                    : registerStep === 4 
-                      ? '✅ Vérifier le code' 
-                      : 'Suivant →'
-                  }
+                  {isLoading ? '🔄 Traitement...' : registerStep === 4 ? '✅ Créer le compte' : 'Suivant →'}
                 </button>
               </div>
 

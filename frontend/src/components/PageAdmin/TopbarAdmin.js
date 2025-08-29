@@ -145,7 +145,7 @@ const TopbarAdmin = () => {
           <div className="logo-icon">⚖️</div>
           <div className="logo-text">
             <h2>e-Déclaration</h2>
-            <span>Administration Fiscale</span>
+            <span></span>
           </div>
         </Link>
       </div>

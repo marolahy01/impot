@@ -13,7 +13,6 @@ const History = () => {
   });
   const [showFilters, setShowFilters] = useState(false);
 
-  // Données mockées pour les déclarations
   const [declarations] = useState([
     {
       id: 1,
@@ -44,7 +43,6 @@ const History = () => {
     }
   ]);
 
-  // Données mockées pour les paiements
   const [payments] = useState([
     {
       id: 1,
@@ -92,17 +90,14 @@ const History = () => {
 
   const handleExport = (format) => {
     console.log(`Exporting ${activeTab} in ${format} format`);
-    // Logique d'export à implémenter
   };
 
   const handleViewDetails = (item) => {
     console.log('View details:', item);
-    // Ouvrir modal ou naviguer vers page de détails
   };
 
   const handleDownloadPDF = (item) => {
     console.log('Download PDF:', item);
-    // Logique de téléchargement PDF
   };
 
   const filteredData = () => {
@@ -121,6 +116,10 @@ const History = () => {
       return matchesSearch && matchesPeriod && matchesTaxType && matchesStatus;
     });
   };
+
+  useEffect(() => {
+    // Placeholder for data fetching or initialization
+  }, []);
 
   return (
     <div className="history-container">
