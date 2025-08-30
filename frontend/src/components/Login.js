@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useContext } from 'react';
 import { FaUser, FaLock, FaEye, FaEyeSlash, FaCheckCircle, FaExclamationTriangle } from 'react-icons/fa';
 import { motion } from 'framer-motion';
-import axios from 'axios';
 import ReCAPTCHA from 'react-google-recaptcha';
+import { AuthContext } from '../App';
 import './Auth.css';
 
 const Login = () => {
@@ -12,6 +12,7 @@ const Login = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [recaptchaToken, setRecaptchaToken] = useState('');
+  const { login } = useContext(AuthContext);
 
   const handleInputChange = (field, value) => {
     setFormData({ ...formData, [field]: value });
@@ -34,25 +35,19 @@ const Login = () => {
 
     setIsLoading(true);
     try {
-      const response = await axios.post(`${process.env.REACT_APP_API_URL}/api/auth/user/login`, {
-        identifier: formData.identifier,
-        password: formData.password,
-        recaptchaToken,
-      }, {
-        headers: { 'Content-Type': 'application/json' },
+      const redirectPath = await login({ 
+        identifier: formData.identifier.trim(), 
+        password: formData.password, 
+        recaptchaToken 
       });
-      if (response.data.success) {
-        localStorage.setItem('token', response.data.data.token);
-        setShowSuccess(true);
-        setTimeout(() => {
-          window.location.href = '/client/dashboard';
-        }, 3000);
-      } else {
-        throw new Error(response.data.message || 'Erreur lors de la connexion');
-      }
+      setShowSuccess(true);
+      setTimeout(() => {
+        setShowSuccess(false);
+        window.location.href = redirectPath;
+      }, 3000);
     } catch (error) {
-      console.error('Login error:', error);
-      setErrors({ server: error.response?.data?.message || 'Erreur de connexion au serveur. Vérifiez votre réseau ou réessayez.' });
+      console.error('Login error:', error.response?.data, error.message);
+      setErrors({ server: error.message || 'Erreur de connexion au serveur. Vérifiez votre réseau ou réessayez.' });
     } finally {
       setIsLoading(false);
     }

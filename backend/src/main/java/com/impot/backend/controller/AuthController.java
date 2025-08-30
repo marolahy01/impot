@@ -2,6 +2,7 @@ package com.impot.backend.controller;
 
 import com.impot.backend.model.User;
 import com.impot.backend.service.AuthService;
+import com.impot.backend.service.AuthService.LoginResponse;
 import jakarta.validation.Valid;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -47,8 +48,8 @@ public class AuthController {
     public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request) {
         try {
             authService.verifyRecaptcha(request.getRecaptchaToken());
-            String token = authService.loginUser(request.getIdentifier(), request.getPassword(), false);
-            return ResponseEntity.ok(new ResponseData("Connexion réussie", true, new TokenData(token)));
+            LoginResponse loginResponse = authService.loginUser(request.getIdentifier(), request.getPassword(), false);
+            return ResponseEntity.ok(new ResponseData("Connexion réussie", true, loginResponse));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(new Response(e.getMessage(), false));
         }
@@ -58,8 +59,8 @@ public class AuthController {
     public ResponseEntity<?> adminLogin(@Valid @RequestBody LoginRequest request) {
         try {
             authService.verifyRecaptcha(request.getRecaptchaToken());
-            String token = authService.loginUser(request.getIdentifier(), request.getPassword(), true);
-            return ResponseEntity.ok(new ResponseData("Connexion admin réussie", true, new TokenData(token)));
+            LoginResponse loginResponse = authService.loginUser(request.getIdentifier(), request.getPassword(), true);
+            return ResponseEntity.ok(new ResponseData("Connexion admin réussie", true, loginResponse));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(new Response(e.getMessage(), false));
         }
@@ -83,6 +84,34 @@ public class AuthController {
             return ResponseEntity.ok(new Response("Mot de passe réinitialisé avec succès", true));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(new Response(e.getMessage(), false));
+        }
+    }
+
+    @GetMapping("/client/validate")
+    public ResponseEntity<?> validateClient(@RequestHeader("Authorization") String authHeader) {
+        try {
+            if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+                throw new IllegalArgumentException("Token manquant ou invalide");
+            }
+            String token = authHeader.substring(7);
+            User user = authService.validateToken(token, false);
+            return ResponseEntity.ok(new ResponseData("Token valide", true, new LoginResponse(token, user.isVerified(), "client")));
+        } catch (Exception e) {
+            return ResponseEntity.status(401).body(new Response(e.getMessage(), false));
+        }
+    }
+
+    @GetMapping("/admin/validate")
+    public ResponseEntity<?> validateAdmin(@RequestHeader("Authorization") String authHeader) {
+        try {
+            if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+                throw new IllegalArgumentException("Token manquant ou invalide");
+            }
+            String token = authHeader.substring(7);
+            User user = authService.validateToken(token, true);
+            return ResponseEntity.ok(new ResponseData("Token admin valide", true, new LoginResponse(token, user.isVerified(), "admin")));
+        } catch (Exception e) {
+            return ResponseEntity.status(401).body(new Response(e.getMessage(), false));
         }
     }
 
@@ -143,16 +172,6 @@ public class AuthController {
         public ResponseData(String message, boolean success, Object data) {
             super(message, success);
             this.data = data;
-        }
-    }
-
-    @Data
-    @EqualsAndHashCode(callSuper = false)
-    static class TokenData {
-        private String token;
-
-        public TokenData(String token) {
-            this.token = token;
         }
     }
 }

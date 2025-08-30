@@ -43,25 +43,53 @@ public class AuthService {
         if (userRepository.existsByCin(user.getCin())) {
             throw new IllegalArgumentException("Ce CIN est déjà utilisé");
         }
+        user.setIsVerified(false); // New users are not verified by default
+        user.setToken(UUID.randomUUID().toString());
         userRepository.save(user);
     }
 
-    public String loginUser(String identifier, String password, boolean isAdmin) {
+    public static class LoginResponse {
+        private String token;
+        private boolean isVerified;
+        private String userType;
+
+        public LoginResponse(String token, boolean isVerified, String userType) {
+            this.token = token;
+            this.isVerified = isVerified;
+            this.userType = userType;
+        }
+
+        public String getToken() { return token; }
+        public void setToken(String token) { this.token = token; }
+        public boolean getIsVerified() { return isVerified; }
+        public void setIsVerified(boolean isVerified) { this.isVerified = isVerified; }
+        public String getUserType() { return userType; }
+        public void setUserType(String userType) { this.userType = userType; }
+    }
+
+    public LoginResponse loginUser(String identifier, String password, boolean isAdmin) {
+        System.out.println("Attempting login with identifier: " + identifier + ", isAdmin: " + isAdmin);
         User user = userRepository.findByEmailOrNif(identifier, identifier)
-                .orElseThrow(() -> new IllegalArgumentException("Utilisateur non trouvé"));
+                .orElseThrow(() -> {
+                    System.out.println("User not found for identifier: " + identifier);
+                    return new IllegalArgumentException("Utilisateur non trouvé");
+                });
+        System.out.println("User found: " + user.getEmail() + ", isAdmin: " + user.isAdmin());
         if (user.isAdmin() != isAdmin) {
             throw new IllegalArgumentException(isAdmin ? "Compte non administrateur" : "Compte administrateur requis");
         }
         if (!passwordEncoder.matches(password, user.getPassword())) {
             throw new IllegalArgumentException("Mot de passe incorrect");
         }
-        return UUID.randomUUID().toString(); // Replace with JWT in production
+        String token = UUID.randomUUID().toString();
+        user.setToken(token);
+        userRepository.save(user);
+        return new LoginResponse(token, user.isVerified(), user.isAdmin() ? "admin" : "client");
     }
 
     public void initiatePasswordReset(String identifier) {
         User user = userRepository.findByEmailOrNif(identifier, identifier)
                 .orElseThrow(() -> new IllegalArgumentException("Utilisateur non trouvé"));
-        // Simulate sending reset link (e.g., via email). In production, implement email service.
         System.out.println("Password reset initiated for: " + user.getEmail());
     }
 
@@ -70,5 +98,14 @@ public class AuthService {
                 .orElseThrow(() -> new IllegalArgumentException("Utilisateur non trouvé"));
         user.setPassword(passwordEncoder.encode(newPassword));
         userRepository.save(user);
+    }
+
+    public User validateToken(String token, boolean isAdmin) {
+        User user = userRepository.findByToken(token)
+                .orElseThrow(() -> new IllegalArgumentException("Token invalide"));
+        if (user.isAdmin() != isAdmin) {
+            throw new IllegalArgumentException(isAdmin ? "Token non admin" : "Token admin requis");
+        }
+        return user;
     }
 }

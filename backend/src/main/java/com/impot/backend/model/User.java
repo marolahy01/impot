@@ -23,9 +23,19 @@ public class User {
     private String district;
     private String password;
     private boolean isAdmin;
+    private boolean isVerified; // Added for verification status
+    private String token; // Added for token validation
 
-    // Explicit setter to resolve undefined method error
+    // Explicit setters to resolve undefined method errors
     public void setIsAdmin(boolean isAdmin) {
         this.isAdmin = isAdmin;
+    }
+
+    public void setIsVerified(boolean isVerified) {
+        this.isVerified = isVerified;
+    }
+
+    public void setToken(String token) {
+        this.token = token;
     }
 }

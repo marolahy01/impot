@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useContext } from 'react';
 import { FaUser, FaLock, FaEye, FaEyeSlash, FaCheckCircle, FaExclamationTriangle } from 'react-icons/fa';
 import { motion } from 'framer-motion';
-import axios from 'axios';
 import ReCAPTCHA from 'react-google-recaptcha';
+import { AuthContext } from '../App';
 import './Auth.css';
 
 const AdminLogin = () => {
@@ -12,6 +12,7 @@ const AdminLogin = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [recaptchaToken, setRecaptchaToken] = useState('');
+  const { adminLogin } = useContext(AuthContext);
 
   const handleInputChange = (field, value) => {
     setFormData({ ...formData, [field]: value });
@@ -34,24 +35,21 @@ const AdminLogin = () => {
 
     setIsLoading(true);
     try {
-      const response = await axios.post(`${process.env.REACT_APP_API_URL}/api/auth/admin/login`, {
-        identifier: formData.identifier,
-        password: formData.password,
-        recaptchaToken,
-      }, {
-        headers: {
-          'Content-Type': 'application/json',
-        },
+      const redirectPath = await adminLogin({ 
+        identifier: formData.identifier, 
+        password: formData.password, 
+        recaptchaToken 
       });
-      localStorage.setItem('adminToken', response.data.data.token);
-      setIsLoading(false);
       setShowSuccess(true);
       setTimeout(() => {
-        window.location.href = '/admin';
+        setShowSuccess(false);
+        window.location.href = redirectPath;
       }, 3000);
     } catch (error) {
+      console.error('Admin login error:', error);
+      setErrors({ server: error.message || 'Erreur de connexion au serveur. Vérifiez votre réseau ou réessayez.' });
+    } finally {
       setIsLoading(false);
-      setErrors({ server: error.response?.data?.message || 'Erreur lors de la connexion' });
     }
   };
 
