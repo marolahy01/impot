@@ -16,8 +16,7 @@ const Reset = () => {
   const [recaptchaToken, setRecaptchaToken] = useState('');
 
   const handleInputChange = (field, value) => {
-    // Only trim string values from text inputs
-    const processedValue = typeof value === 'string' && ['identifier', 'newPassword', 'confirmPassword'].includes(field) ? value.trim() : value;
+    const processedValue = typeof value === 'string' ? value.trim() : value;
     setFormData(prev => ({ ...prev, [field]: processedValue }));
     if (errors[field]) {
       setErrors(prev => ({ ...prev, [field]: null }));
@@ -49,7 +48,7 @@ const Reset = () => {
     try {
       if (resetStep === 1) {
         console.log('Initiating password reset for identifier:', formData.identifier);
-        const response = await axios.post(`${process.env.REACT_APP_API_URL || 'http://localhost:8000'}/api/auth/user/reset-password`, {
+        const response = await axios.post(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/auth/user/reset-password`, {
           identifier: formData.identifier,
           recaptchaToken,
         }, {
@@ -82,7 +81,13 @@ const Reset = () => {
       }
     } catch (error) {
       console.error('Reset error:', error.response?.data, error.message);
-      setErrors({ server: error.response?.data?.message || error.message || 'Erreur de connexion au serveur. Vérifiez votre réseau ou réessayez.' });
+      let errorMessage = error.response?.data?.message || error.message || 'Erreur de connexion au serveur. Vérifiez votre réseau ou réessayez.';
+      if (error.response?.data?.message.includes('Utilisateur non trouvé')) {
+        errorMessage = 'Email ou NIF non reconnu.';
+      } else if (error.response?.data?.message.includes('Les comptes administrateurs')) {
+        errorMessage = 'Les comptes administrateurs ne peuvent pas réinitialiser leur mot de passe ici.';
+      }
+      setErrors({ server: errorMessage });
     } finally {
       setIsLoading(false);
     }

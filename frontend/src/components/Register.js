@@ -70,9 +70,7 @@ const Register = () => {
   const handleInputChange = (field, value) => {
     const processedValue = typeof value === 'string' && ['nom', 'prenoms', 'nif', 'cin', 'email', 'telephone', 'region', 'district', 'password', 'confirmPassword'].includes(field) ? value.trim() : value;
     setFormData(prev => ({ ...prev, [field]: processedValue }));
-    if (errors[field]) {
-      setErrors(prev => ({ ...prev, [field]: null }));
-    }
+    setErrors(prev => ({ ...prev, [field]: null }));
   };
 
   const validateForm = () => {
@@ -163,6 +161,8 @@ const Register = () => {
         district: formData.district,
         password: formData.password,
         recaptchaToken
+      }, {
+        headers: { 'Content-Type': 'application/json' }
       });
 
       console.log('Registration response:', response.data);
@@ -173,32 +173,36 @@ const Register = () => {
           setShowSuccess(false);
           window.location.href = '/login';
         }, 3000);
+      } else {
+        throw new Error(response.data.message || 'Erreur lors de l\'inscription');
       }
     } catch (error) {
-      console.error('Registration error:', {
-        message: error.message,
-        code: error.code,
-        response: error.response ? {
-          status: error.response.status,
-          data: error.response.data,
-          headers: error.response.headers
-        } : null
-      });
-      let errorMessage = 'Erreur de connexion au serveur. Vérifiez votre réseau ou réessayez.';
-      if (error.code === 'ERR_NETWORK') {
+      console.error('Registration error:', error.response?.data, error.message);
+      let errorMessage = error.response?.data?.message || error.message || 'Erreur de connexion au serveur. Vérifiez votre réseau ou réessayez.';
+      if (error.response?.data?.message.includes('email est déjà utilisé')) {
+        errorMessage = 'Cet email est déjà enregistré.';
+        setErrors(prev => ({ ...prev, email: errorMessage }));
+      } else if (error.response?.data?.message.includes('NIF est déjà utilisé')) {
+        errorMessage = 'Ce NIF est déjà enregistré.';
+        setErrors(prev => ({ ...prev, nif: errorMessage }));
+      } else if (error.response?.data?.message.includes('CIN est déjà utilisé')) {
+        errorMessage = 'Ce CIN est déjà enregistré.';
+        setErrors(prev => ({ ...prev, cin: errorMessage }));
+      } else if (error.response?.data?.message.includes('reCAPTCHA')) {
+        errorMessage = 'Échec de la vérification reCAPTCHA.';
+        setErrors(prev => ({ ...prev, recaptcha: errorMessage }));
+      } else if (error.code === 'ERR_NETWORK') {
         errorMessage = 'Impossible de contacter le serveur. Vérifiez si le serveur est en cours d\'exécution sur http://localhost:8080.';
-      } else if (error.response) {
-        if (error.response.status === 400) {
-          errorMessage = error.response.data.message || 'Données invalides envoyées au serveur.';
-        } else if (error.response.status >= 500) {
-          errorMessage = 'Erreur interne du serveur. Veuillez réessayer plus tard.';
-        } else if (error.response.status === 403) {
-          errorMessage = 'Accès refusé. Vérifiez la configuration CORS ou les permissions du serveur.';
-        } else if (error.response.status === 404) {
-          errorMessage = 'Endpoint non trouvé. Vérifiez si l\'URL http://localhost:8080/api/auth/user/register est correcte.';
-        }
+      } else if (error.response?.status >= 500) {
+        errorMessage = 'Erreur interne du serveur. Veuillez réessayer plus tard.';
+      } else if (error.response?.status === 403) {
+        errorMessage = 'Accès refusé. Vérifiez la configuration CORS ou les permissions du serveur.';
+      } else if (error.response?.status === 404) {
+        errorMessage = 'Endpoint non trouvé. Vérifiez si l\'URL http://localhost:8080/api/auth/user/register est correcte.';
       }
-      setErrors({ server: errorMessage });
+      if (!errorMessage.includes('email') && !errorMessage.includes('NIF') && !errorMessage.includes('CIN') && !errorMessage.includes('reCAPTCHA')) {
+        setErrors(prev => ({ ...prev, server: errorMessage }));
+      }
     } finally {
       setIsLoading(false);
     }
@@ -210,7 +214,7 @@ const Register = () => {
         <div className="left-panel">
           <div className="logo"></div>
           <h1 className="left-title">Centre Fiscal A</h1>
-          <p className="left-subtitle">Système ISI - Gestion sécurisée de vos déclarations fiscales</p>
+          <p className="left-subtitle">Système ISI - Création de compte sécurisée</p>
         </div>
         <div className="right-panel">
           <motion.div
@@ -218,8 +222,10 @@ const Register = () => {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5 }}
           >
-            <h2 className="form-title">Inscription Contribuable 📝</h2>
-            <p className="form-subtitle">Créez votre compte pour accéder au système fiscal</p>
+            <h2 className="form-title">Création de Compte 🔒</h2>
+            <p className="form-subtitle">
+              Étape {registerStep} : {registerStep === 1 ? 'Informations personnelles' : registerStep === 2 ? 'Contact' : registerStep === 3 ? 'Localisation' : 'Sécurité'}
+            </p>
 
             {showSuccess && (
               <motion.div
@@ -229,7 +235,7 @@ const Register = () => {
                 transition={{ duration: 0.5 }}
               >
                 <FaCheckCircle />
-                Inscription réussie ! Redirection vers la connexion...
+                Compte créé avec succès ! Redirection...
               </motion.div>
             )}
             {errors.server && (
@@ -267,7 +273,6 @@ const Register = () => {
                         </div>
                       )}
                     </div>
-
                     <div className="input-group">
                       <div className="input-icon">
                         <FaUser />
@@ -286,7 +291,6 @@ const Register = () => {
                         </div>
                       )}
                     </div>
-
                     <div className="input-group">
                       <div className="input-icon">
                         <FaIdCard />
@@ -305,7 +309,6 @@ const Register = () => {
                         </div>
                       )}
                     </div>
-
                     <div className="input-group">
                       <div className="input-icon">
                         <FaIdCard />
@@ -352,14 +355,13 @@ const Register = () => {
                         </div>
                       )}
                     </div>
-
                     <div className="input-group">
                       <div className="input-icon">
                         <FaPhone />
                       </div>
                       <input
                         type="text"
-                        placeholder="Téléphone"
+                        placeholder="Téléphone (ex: +26133xxxxxxx)"
                         value={formData.telephone || ''}
                         onChange={(e) => handleInputChange('telephone', e.target.value)}
                         className={`input ${errors.telephone ? 'input-error' : ''}`}
@@ -391,7 +393,7 @@ const Register = () => {
                         className={`input ${errors.region ? 'input-error' : ''}`}
                       >
                         <option value="">Sélectionnez une région</option>
-                        {regions.map((region) => (
+                        {regions.map(region => (
                           <option key={region} value={region}>{region}</option>
                         ))}
                       </select>
@@ -402,7 +404,6 @@ const Register = () => {
                         </div>
                       )}
                     </div>
-
                     <div className="input-group">
                       <div className="input-icon">
                         <FaMapMarkerAlt />
@@ -414,7 +415,7 @@ const Register = () => {
                         disabled={!formData.region}
                       >
                         <option value="">Sélectionnez un district</option>
-                        {districts.map((district) => (
+                        {districts.map(district => (
                           <option key={district} value={district}>{district}</option>
                         ))}
                       </select>
@@ -459,7 +460,6 @@ const Register = () => {
                         </div>
                       )}
                     </div>
-
                     <div className="input-group">
                       <div className="input-icon">
                         <FaLock />
@@ -484,7 +484,6 @@ const Register = () => {
                         </div>
                       )}
                     </div>
-
                     <div className="password-strength">
                       <h4>Critères du mot de passe :</h4>
                       <div className="criteria">
@@ -502,7 +501,6 @@ const Register = () => {
                         </div>
                       </div>
                     </div>
-
                     <div className="checkbox-group">
                       <input
                         type="checkbox"

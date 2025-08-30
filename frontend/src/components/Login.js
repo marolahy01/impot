@@ -26,7 +26,8 @@ const Login = () => {
   const { login } = useContext(AuthContext);
 
   const handleInputChange = (field, value) => {
-    setFormData({ ...formData, [field]: value });
+    const processedValue = typeof value === 'string' ? value.trim() : value;
+    setFormData({ ...formData, [field]: processedValue });
     if (errors[field]) {
       setErrors({ ...errors, [field]: null });
     }
@@ -53,7 +54,7 @@ const Login = () => {
       });
 
       const redirectPath = await login({ 
-        identifier: formData.identifier.trim(), 
+        identifier: formData.identifier, 
         password: formData.password, 
         recaptchaToken 
       });
@@ -80,7 +81,12 @@ const Login = () => {
         errorMessage = 'Impossible de contacter le serveur. Vérifiez si le serveur est en cours d\'exécution sur http://localhost:8080.';
       } else if (error.response) {
         if (error.response.status === 400) {
-          errorMessage = error.response.data.message || 'Identifiants invalides.';
+          errorMessage = error.response.data.message || 'Email/NIF ou mot de passe incorrect.';
+          if (error.response.data.message.includes('Utilisateur non trouvé')) {
+            errorMessage = 'Email ou NIF non reconnu.';
+          } else if (error.response.data.message.includes('Mot de passe incorrect')) {
+            errorMessage = 'Mot de passe incorrect.';
+          }
         } else if (error.response.status >= 500) {
           errorMessage = 'Erreur interne du serveur. Veuillez réessayer plus tard.';
         } else if (error.response.status === 403) {
