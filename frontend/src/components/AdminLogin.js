@@ -3,7 +3,18 @@ import { FaUser, FaLock, FaEye, FaEyeSlash, FaCheckCircle, FaExclamationTriangle
 import { motion } from 'framer-motion';
 import ReCAPTCHA from 'react-google-recaptcha';
 import { AuthContext } from '../App';
+import axios from 'axios';
+import axiosRetry from 'axios-retry';
 import './Auth.css';
+
+// Configure axios-retry
+axiosRetry(axios, {
+  retries: 3,
+  retryDelay: (retryCount) => retryCount * 1000,
+  retryCondition: (error) => {
+    return axiosRetry.isNetworkOrIdempotentRequestError(error) || (error.response && error.response.status >= 500);
+  },
+});
 
 const AdminLogin = () => {
   const [formData, setFormData] = useState({ identifier: '', password: '' });
@@ -35,19 +46,50 @@ const AdminLogin = () => {
 
     setIsLoading(true);
     try {
+      console.log('Sending admin login request:', {
+        identifier: formData.identifier,
+        password: '****',
+        recaptchaToken: recaptchaToken ? '****' : 'missing'
+      });
+
       const redirectPath = await adminLogin({ 
         identifier: formData.identifier, 
         password: formData.password, 
         recaptchaToken 
       });
+
+      console.log('Admin login response:', redirectPath);
+
       setShowSuccess(true);
       setTimeout(() => {
         setShowSuccess(false);
         window.location.href = redirectPath;
       }, 3000);
     } catch (error) {
-      console.error('Admin login error:', error);
-      setErrors({ server: error.message || 'Erreur de connexion au serveur. Vérifiez votre réseau ou réessayez.' });
+      console.error('Admin login error:', {
+        message: error.message,
+        code: error.code,
+        response: error.response ? {
+          status: error.response.status,
+          data: error.response.data,
+          headers: error.response.headers
+        } : null
+      });
+      let errorMessage = 'Erreur de connexion au serveur. Vérifiez votre réseau ou réessayez.';
+      if (error.code === 'ERR_NETWORK') {
+        errorMessage = 'Impossible de contacter le serveur. Vérifiez si le serveur est en cours d\'exécution sur http://localhost:8080.';
+      } else if (error.response) {
+        if (error.response.status === 400) {
+          errorMessage = error.response.data.message || 'Identifiants invalides.';
+        } else if (error.response.status >= 500) {
+          errorMessage = 'Erreur interne du serveur. Veuillez réessayer plus tard.';
+        } else if (error.response.status === 403) {
+          errorMessage = 'Accès refusé. Vérifiez la configuration CORS ou les permissions du serveur.';
+        } else if (error.response.status === 404) {
+          errorMessage = 'Endpoint non trouvé. Vérifiez si l\'URL http://localhost:8080/api/auth/admin/login est correcte.';
+        }
+      }
+      setErrors({ server: errorMessage });
     } finally {
       setIsLoading(false);
     }

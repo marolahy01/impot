@@ -44,7 +44,7 @@ public class AuthService {
             throw new IllegalArgumentException("Ce CIN est déjà utilisé");
         }
         user.setIsAdmin(false); // Ensure only non-admin accounts can be created
-        user.setIsVerified(false); // New users are not verified by default
+        user.setIsVerified(true); 
         user.setToken(UUID.randomUUID().toString());
         userRepository.save(user);
     }

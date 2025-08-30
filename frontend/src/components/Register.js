@@ -2,8 +2,18 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { FaUser, FaLock, FaEye, FaEyeSlash, FaCheckCircle, FaExclamationTriangle, FaPhone, FaEnvelope, FaMapMarkerAlt, FaIdCard } from 'react-icons/fa';
 import { motion, AnimatePresence } from 'framer-motion';
 import axios from 'axios';
+import axiosRetry from 'axios-retry';
 import ReCAPTCHA from 'react-google-recaptcha';
 import './Auth.css';
+
+// Configure axios-retry
+axiosRetry(axios, {
+  retries: 3,
+  retryDelay: (retryCount) => retryCount * 1000,
+  retryCondition: (error) => {
+    return axiosRetry.isNetworkOrIdempotentRequestError(error) || (error.response && error.response.status >= 500);
+  },
+});
 
 const Register = () => {
   const [formData, setFormData] = useState({});
@@ -58,7 +68,6 @@ const Register = () => {
   }, [formData.region, madagascarRegions]);
 
   const handleInputChange = (field, value) => {
-    // Only trim string values from text inputs
     const processedValue = typeof value === 'string' && ['nom', 'prenoms', 'nif', 'cin', 'email', 'telephone', 'region', 'district', 'password', 'confirmPassword'].includes(field) ? value.trim() : value;
     setFormData(prev => ({ ...prev, [field]: processedValue }));
     if (errors[field]) {
@@ -85,8 +94,8 @@ const Register = () => {
       if (!formData.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
         newErrors.email = 'Email valide requis';
       }
-      if (!formData.telephone || !/^\+?[\d\s-]{10,}$/.test(formData.telephone)) {
-        newErrors.telephone = 'Numéro de téléphone valide requis (10+ chiffres)';
+      if (!formData.telephone || !/^(0(33|34|32|38|39|37)\d{7}|\+261(33|34|32|38|39|37)\d{7})$/.test(formData.telephone)) {
+        newErrors.telephone = 'Numéro de téléphone invalide. Utilisez le format 0 ou +261 suivi de 33/34/32/38/39/37 et 7 chiffres';
       }
     } else if (registerStep === 3) {
       if (!formData.region) {
@@ -113,51 +122,85 @@ const Register = () => {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = async () => {
-    if (!validateForm()) return;
-    setIsLoading(true);
-    try {
-      if (registerStep < 4) {
-        setRegisterStep(registerStep + 1);
-      } else {
-        console.log('Registering user with data:', formData);
-        const response = await axios.post(`${process.env.REACT_APP_API_URL || 'http://localhost:8000'}/api/auth/user/register`, {
-          nom: formData.nom,
-          prenoms: formData.prenoms,
-          nif: formData.nif,
-          cin: formData.cin,
-          email: formData.email,
-          telephone: formData.telephone,
-          region: formData.region,
-          district: formData.district,
-          password: formData.password,
-          recaptchaToken,
-        }, {
-          headers: { 'Content-Type': 'application/json' },
-        });
-        console.log('Register response:', response.data);
-        if (response.data.success) {
-          setShowSuccess(true);
-          setTimeout(() => {
-            setShowSuccess(false);
-            window.location.href = '/login';
-          }, 3000);
-        } else {
-          throw new Error(response.data.message || 'Erreur lors de l\'inscription');
-        }
-      }
-    } catch (error) {
-      console.error('Register error:', error.response?.data, error.message);
-      setErrors({ server: error.response?.data?.message || error.message || 'Erreur de connexion au serveur. Vérifiez votre réseau ou réessayez.' });
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   const handleRecaptchaChange = (token) => {
     setRecaptchaToken(token);
     if (errors.recaptcha) {
       setErrors(prev => ({ ...prev, recaptcha: null }));
+    }
+  };
+
+  const handleSubmit = async () => {
+    if (!validateForm()) return;
+
+    if (registerStep < 4) {
+      setRegisterStep(registerStep + 1);
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      console.log('Sending registration request:', {
+        nom: formData.nom,
+        prenoms: formData.prenoms,
+        nif: formData.nif,
+        cin: formData.cin,
+        email: formData.email,
+        telephone: formData.telephone,
+        region: formData.region,
+        district: formData.district,
+        password: '****',
+        recaptchaToken: recaptchaToken ? '****' : 'missing'
+      });
+
+      const response = await axios.post('http://localhost:8080/api/auth/user/register', {
+        nom: formData.nom,
+        prenoms: formData.prenoms,
+        nif: formData.nif,
+        cin: formData.cin,
+        email: formData.email,
+        telephone: formData.telephone,
+        region: formData.region,
+        district: formData.district,
+        password: formData.password,
+        recaptchaToken
+      });
+
+      console.log('Registration response:', response.data);
+
+      if (response.data.success) {
+        setShowSuccess(true);
+        setTimeout(() => {
+          setShowSuccess(false);
+          window.location.href = '/login';
+        }, 3000);
+      }
+    } catch (error) {
+      console.error('Registration error:', {
+        message: error.message,
+        code: error.code,
+        response: error.response ? {
+          status: error.response.status,
+          data: error.response.data,
+          headers: error.response.headers
+        } : null
+      });
+      let errorMessage = 'Erreur de connexion au serveur. Vérifiez votre réseau ou réessayez.';
+      if (error.code === 'ERR_NETWORK') {
+        errorMessage = 'Impossible de contacter le serveur. Vérifiez si le serveur est en cours d\'exécution sur http://localhost:8080.';
+      } else if (error.response) {
+        if (error.response.status === 400) {
+          errorMessage = error.response.data.message || 'Données invalides envoyées au serveur.';
+        } else if (error.response.status >= 500) {
+          errorMessage = 'Erreur interne du serveur. Veuillez réessayer plus tard.';
+        } else if (error.response.status === 403) {
+          errorMessage = 'Accès refusé. Vérifiez la configuration CORS ou les permissions du serveur.';
+        } else if (error.response.status === 404) {
+          errorMessage = 'Endpoint non trouvé. Vérifiez si l\'URL http://localhost:8080/api/auth/user/register est correcte.';
+        }
+      }
+      setErrors({ server: errorMessage });
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -167,7 +210,7 @@ const Register = () => {
         <div className="left-panel">
           <div className="logo"></div>
           <h1 className="left-title">Centre Fiscal A</h1>
-          <p className="left-subtitle">Système ISI - Inscription sécurisée</p>
+          <p className="left-subtitle">Système ISI - Gestion sécurisée de vos déclarations fiscales</p>
         </div>
         <div className="right-panel">
           <motion.div
@@ -175,10 +218,8 @@ const Register = () => {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5 }}
           >
-            <h2 className="form-title">Créer un compte 🔒</h2>
-            <p className="form-subtitle">
-              Étape {registerStep} sur 4 : {['Informations personnelles', 'Contact', 'Localisation', 'Sécurité'][registerStep - 1]}
-            </p>
+            <h2 className="form-title">Inscription Contribuable 📝</h2>
+            <p className="form-subtitle">Créez votre compte pour accéder au système fiscal</p>
 
             {showSuccess && (
               <motion.div
@@ -188,7 +229,7 @@ const Register = () => {
                 transition={{ duration: 0.5 }}
               >
                 <FaCheckCircle />
-                Compte créé avec succès ! Redirection...
+                Inscription réussie ! Redirection vers la connexion...
               </motion.div>
             )}
             {errors.server && (
@@ -202,10 +243,11 @@ const Register = () => {
               <AnimatePresence>
                 {registerStep === 1 && (
                   <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.5 }}
+                    key="step1"
+                    initial={{ opacity: 0, x: -20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: 20 }}
+                    transition={{ duration: 0.3 }}
                   >
                     <div className="input-group">
                       <div className="input-icon">
@@ -284,13 +326,13 @@ const Register = () => {
                     </div>
                   </motion.div>
                 )}
-
                 {registerStep === 2 && (
                   <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.5 }}
+                    key="step2"
+                    initial={{ opacity: 0, x: -20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: 20 }}
+                    transition={{ duration: 0.3 }}
                   >
                     <div className="input-group">
                       <div className="input-icon">
@@ -331,13 +373,13 @@ const Register = () => {
                     </div>
                   </motion.div>
                 )}
-
                 {registerStep === 3 && (
                   <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.5 }}
+                    key="step3"
+                    initial={{ opacity: 0, x: -20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: 20 }}
+                    transition={{ duration: 0.3 }}
                   >
                     <div className="input-group">
                       <div className="input-icon">
@@ -348,7 +390,7 @@ const Register = () => {
                         onChange={(e) => handleInputChange('region', e.target.value)}
                         className={`input ${errors.region ? 'input-error' : ''}`}
                       >
-                        <option value="">Sélectionner une région</option>
+                        <option value="">Sélectionnez une région</option>
                         {regions.map((region) => (
                           <option key={region} value={region}>{region}</option>
                         ))}
@@ -371,7 +413,7 @@ const Register = () => {
                         className={`input ${errors.district ? 'input-error' : ''}`}
                         disabled={!formData.region}
                       >
-                        <option value="">Sélectionner un district</option>
+                        <option value="">Sélectionnez un district</option>
                         {districts.map((district) => (
                           <option key={district} value={district}>{district}</option>
                         ))}
@@ -385,13 +427,13 @@ const Register = () => {
                     </div>
                   </motion.div>
                 )}
-
                 {registerStep === 4 && (
                   <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.5 }}
+                    key="step4"
+                    initial={{ opacity: 0, x: -20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: 20 }}
+                    transition={{ duration: 0.3 }}
                   >
                     <div className="input-group">
                       <div className="input-icon">

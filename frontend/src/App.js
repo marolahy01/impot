@@ -70,7 +70,7 @@ function App() {
 
   const login = async (credentials) => {
     try {
-      const response = await axios.post(`${process.env.REACT_APP_API_URL || 'http://localhost:8000'}/api/auth/user/login`, credentials, {
+      const response = await axios.post(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/auth/user/login`, credentials, {
         headers: { 'Content-Type': 'application/json' },
       });
       if (response.data.success) {

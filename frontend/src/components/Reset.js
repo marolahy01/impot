@@ -63,7 +63,7 @@ const Reset = () => {
         }
       } else if (resetStep === 2) {
         console.log('Updating password for identifier:', formData.identifier);
-        const response = await axios.post(`${process.env.REACT_APP_API_URL || 'http://localhost:8000'}/api/auth/user/new-password`, {
+        const response = await axios.post(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/auth/user/new-password`, {
           identifier: formData.identifier,
           newPassword: formData.newPassword,
         }, {
