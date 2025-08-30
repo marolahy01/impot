@@ -16,17 +16,19 @@ const Reset = () => {
   const [recaptchaToken, setRecaptchaToken] = useState('');
 
   const handleInputChange = (field, value) => {
-    setFormData({ ...formData, [field]: value });
+    // Only trim string values from text inputs
+    const processedValue = typeof value === 'string' && ['identifier', 'newPassword', 'confirmPassword'].includes(field) ? value.trim() : value;
+    setFormData(prev => ({ ...prev, [field]: processedValue }));
     if (errors[field]) {
-      setErrors({ ...errors, [field]: null });
+      setErrors(prev => ({ ...prev, [field]: null }));
     }
   };
 
   const validateForm = () => {
     const newErrors = {};
     if (resetStep === 1) {
-      if (!formData.identifier || (!/^\d{10}$/.test(formData.identifier) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.identifier))) {
-        newErrors.identifier = 'NIF (10 chiffres) ou email valide requis';
+      if (!formData.identifier) {
+        newErrors.identifier = 'Email ou NIF requis';
       }
       if (!recaptchaToken) newErrors.recaptcha = 'Veuillez vérifier le reCAPTCHA';
     } else if (resetStep === 2) {
@@ -46,27 +48,32 @@ const Reset = () => {
     setIsLoading(true);
     try {
       if (resetStep === 1) {
-        const response = await axios.post(`${process.env.REACT_APP_API_URL}/api/auth/user/reset-password`, {
+        console.log('Initiating password reset for identifier:', formData.identifier);
+        const response = await axios.post(`${process.env.REACT_APP_API_URL || 'http://localhost:8000'}/api/auth/user/reset-password`, {
           identifier: formData.identifier,
           recaptchaToken,
         }, {
           headers: { 'Content-Type': 'application/json' },
         });
+        console.log('Reset step 1 response:', response.data);
         if (response.data.success) {
           setResetStep(2);
         } else {
           throw new Error(response.data.message || 'Erreur lors de la demande de réinitialisation');
         }
       } else if (resetStep === 2) {
-        const response = await axios.post(`${process.env.REACT_APP_API_URL}/api/auth/user/new-password`, {
+        console.log('Updating password for identifier:', formData.identifier);
+        const response = await axios.post(`${process.env.REACT_APP_API_URL || 'http://localhost:8000'}/api/auth/user/new-password`, {
           identifier: formData.identifier,
           newPassword: formData.newPassword,
         }, {
           headers: { 'Content-Type': 'application/json' },
         });
+        console.log('Reset step 2 response:', response.data);
         if (response.data.success) {
           setShowSuccess(true);
           setTimeout(() => {
+            setShowSuccess(false);
             window.location.href = '/login';
           }, 3000);
         } else {
@@ -74,8 +81,8 @@ const Reset = () => {
         }
       }
     } catch (error) {
-      console.error('Reset error:', error);
-      setErrors({ server: error.response?.data?.message || 'Erreur de requête au serveur. Vérifiez votre réseau ou réessayez.' });
+      console.error('Reset error:', error.response?.data, error.message);
+      setErrors({ server: error.response?.data?.message || error.message || 'Erreur de connexion au serveur. Vérifiez votre réseau ou réessayez.' });
     } finally {
       setIsLoading(false);
     }
@@ -84,7 +91,7 @@ const Reset = () => {
   const handleRecaptchaChange = (token) => {
     setRecaptchaToken(token);
     if (errors.recaptcha) {
-      setErrors({ ...errors, recaptcha: null });
+      setErrors(prev => ({ ...prev, recaptcha: null }));
     }
   };
 
@@ -94,7 +101,7 @@ const Reset = () => {
         <div className="left-panel">
           <div className="logo"></div>
           <h1 className="left-title">Centre Fiscal A</h1>
-          <p className="left-subtitle">Système ISI - Réinitialisation sécurisée du mot de passe</p>
+          <p className="left-subtitle">Système ISI - Réinitialisation sécurisée</p>
         </div>
         <div className="right-panel">
           <motion.div
@@ -102,8 +109,10 @@ const Reset = () => {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5 }}
           >
-            <h2 className="form-title">Réinitialisation du Mot de Passe 🔒</h2>
-            <p className="form-subtitle">Suivez les étapes pour réinitialiser votre mot de passe</p>
+            <h2 className="form-title">Réinitialisation du mot de passe 🔒</h2>
+            <p className="form-subtitle">
+              {resetStep === 1 ? 'Entrez votre email ou NIF' : 'Définissez votre nouveau mot de passe'}
+            </p>
 
             {showSuccess && (
               <motion.div
@@ -113,7 +122,7 @@ const Reset = () => {
                 transition={{ duration: 0.5 }}
               >
                 <FaCheckCircle />
-                Mot de passe réinitialisé ! Redirection...
+                Mot de passe réinitialisé avec succès ! Redirection...
               </motion.div>
             )}
             {errors.server && (
@@ -128,7 +137,7 @@ const Reset = () => {
                 <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
-                  transition={{ duration: 0.3 }}
+                  transition={{ duration: 0.5 }}
                 >
                   <div className="input-group">
                     <div className="input-icon">
@@ -148,6 +157,7 @@ const Reset = () => {
                       </div>
                     )}
                   </div>
+
                   <ReCAPTCHA
                     sitekey={process.env.REACT_APP_RECAPTCHA_KEY}
                     onChange={handleRecaptchaChange}
@@ -166,7 +176,7 @@ const Reset = () => {
                 <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
-                  transition={{ duration: 0.3 }}
+                  transition={{ duration: 0.5 }}
                 >
                   <div className="input-group">
                     <div className="input-icon">
@@ -199,7 +209,7 @@ const Reset = () => {
                     </div>
                     <input
                       type={showConfirmPassword ? 'text' : 'password'}
-                      placeholder="Confirmer le nouveau mot de passe"
+                      placeholder="Confirmer le mot de passe"
                       value={formData.confirmPassword || ''}
                       onChange={(e) => handleInputChange('confirmPassword', e.target.value)}
                       className={`input ${errors.confirmPassword ? 'input-error' : ''}`}
@@ -262,6 +272,7 @@ const Reset = () => {
 
               <div className="center-links">
                 <a href="/register" className="link">Pas encore de compte ? S'inscrire</a>
+                <a href="/login" className="link">Retour à la connexion</a>
               </div>
             </div>
           </motion.div>

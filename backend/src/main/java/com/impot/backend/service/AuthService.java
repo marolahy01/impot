@@ -43,6 +43,7 @@ public class AuthService {
         if (userRepository.existsByCin(user.getCin())) {
             throw new IllegalArgumentException("Ce CIN est déjà utilisé");
         }
+        user.setIsAdmin(false); // Ensure only non-admin accounts can be created
         user.setIsVerified(false); // New users are not verified by default
         user.setToken(UUID.randomUUID().toString());
         userRepository.save(user);
@@ -90,12 +91,18 @@ public class AuthService {
     public void initiatePasswordReset(String identifier) {
         User user = userRepository.findByEmailOrNif(identifier, identifier)
                 .orElseThrow(() -> new IllegalArgumentException("Utilisateur non trouvé"));
+        if (user.isAdmin()) {
+            throw new IllegalArgumentException("Les comptes administrateurs ne peuvent pas réinitialiser leur mot de passe via ce système");
+        }
         System.out.println("Password reset initiated for: " + user.getEmail());
     }
 
     public void updatePassword(String identifier, String newPassword) {
         User user = userRepository.findByEmailOrNif(identifier, identifier)
                 .orElseThrow(() -> new IllegalArgumentException("Utilisateur non trouvé"));
+        if (user.isAdmin()) {
+            throw new IllegalArgumentException("Les comptes administrateurs ne peuvent pas réinitialiser leur mot de passe via ce système");
+        }
         user.setPassword(passwordEncoder.encode(newPassword));
         userRepository.save(user);
     }
