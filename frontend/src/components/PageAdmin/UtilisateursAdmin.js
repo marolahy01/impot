@@ -1,28 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  FaUsers, 
-  FaUserTie, 
-  FaShieldAlt, 
-  FaSearch, 
-  FaEye, 
-  FaEdit, 
-  FaUserPlus,
-  FaUserCheck,
-  FaUserTimes,
-  FaBan,
-  FaUnlock,
-  FaHistory,
-  FaPhone,
-  FaEnvelope,
-  FaFileAlt,
-  FaCreditCard,
-  FaUserShield,
-  FaKey,
-  FaCheck,
-  FaTimes,
-  FaSpinner,
-  FaSave
-} from 'react-icons/fa';
+import { FaUsers, FaUserTie, FaShieldAlt, FaSearch, FaEye, FaEdit, FaUserPlus, FaCreditCard, FaUserTimes, FaSpinner, FaSave } from 'react-icons/fa';
 import axios from 'axios';
 import './UtilisateursAdmin.css';
 
@@ -46,23 +23,115 @@ const UtilisateursAdmin = () => {
     balance: 0
   });
   const [balanceUpdate, setBalanceUpdate] = useState({ amount: '', action: 'add' });
+  const [errors, setErrors] = useState({});
 
   useEffect(() => {
-    const fetchContribuables = async () => {
-      try {
-        setLoading(true);
-        const response = await axios.get(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/auth/users`, {
-          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-        });
-        setContribuables(response.data.data.filter(user => !user.isAdmin));
-      } catch (error) {
-        console.error('Erreur lors du chargement des contribuables:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
     fetchContribuables();
   }, []);
+
+  const fetchContribuables = async () => {
+    try {
+      setLoading(true);
+      const response = await axios.get(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/auth/users`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+      });
+      setContribuables(response.data.data.filter(user => !user.isAdmin));
+    } catch (error) {
+      console.error('Erreur lors du chargement des contribuables:', error);
+      alert(error.response?.data?.message || 'Erreur lors du chargement des contribuables');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const validateForm = () => {
+    const newErrors = {};
+    if (!formData.nif || !/^\d{12}$/.test(formData.nif)) {
+      newErrors.nif = 'NIF doit être 12 chiffres';
+    }
+    if (!formData.nom) newErrors.nom = 'Nom requis';
+    if (!formData.prenom) newErrors.prenom = 'Prénom requis';
+    if (!formData.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
+      newErrors.email = 'Email invalide';
+    }
+    if (!formData.telephone || !/^\+?[\d\s-]{10,}$/.test(formData.telephone)) {
+      newErrors.telephone = 'Téléphone invalide';
+    }
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
+  const handleSaveUser = async () => {
+    if (!validateForm()) return;
+    try {
+      setLoading(true);
+      const token = localStorage.getItem('token');
+      const payload = {
+        nif: formData.nif,
+        nom: formData.nom,
+        prenoms: formData.prenom,
+        email: formData.email,
+        telephone: formData.telephone,
+        statut: formData.statut,
+        password: modalType === 'create' ? 'default123' : undefined // Default password for new users
+      };
+      if (modalType === 'create') {
+        await axios.post(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/auth/user/register`, payload, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        alert('Utilisateur créé avec succès');
+      } else if (modalType === 'edit') {
+        await axios.put(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/auth/users/${selectedUser.id}`, payload, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        alert('Utilisateur mis à jour avec succès');
+      }
+      fetchContribuables();
+      handleCloseModal();
+    } catch (error) {
+      alert(error.response?.data?.message || 'Erreur lors de l\'enregistrement de l\'utilisateur');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDeleteUser = async (userId) => {
+    if (!window.confirm('Voulez-vous vraiment supprimer cet utilisateur ?')) return;
+    try {
+      setLoading(true);
+      await axios.delete(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/auth/users/${userId}`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+      });
+      alert('Utilisateur supprimé avec succès');
+      fetchContribuables();
+    } catch (error) {
+      alert(error.response?.data?.message || 'Erreur lors de la suppression de l\'utilisateur');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleBalanceUpdate = async () => {
+    try {
+      setLoading(true);
+      const amount = parseFloat(balanceUpdate.amount);
+      if (isNaN(amount) || amount <= 0) {
+        setErrors({ balanceUpdate: 'Montant invalide' });
+        return;
+      }
+      const payload = { amount, action: balanceUpdate.action };
+      await axios.post(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/auth/users/${selectedUser.id}/balance`, payload, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+      });
+      alert('Solde mis à jour avec succès');
+      fetchContribuables();
+      handleCloseModal();
+    } catch (error) {
+      setErrors({ balanceUpdate: error.response?.data?.message || 'Erreur lors de la mise à jour du solde' });
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleSearch = (e) => {
     setSearchTerm(e.target.value);
@@ -92,99 +161,64 @@ const UtilisateursAdmin = () => {
     } else if (type === 'balance') {
       setBalanceUpdate({ amount: '', action: 'add' });
     }
+    setErrors({});
     setShowModal(true);
   };
 
   const handleCloseModal = () => {
     setShowModal(false);
+    setModalType('');
     setSelectedUser(null);
-    setFormData({
-      nif: '',
-      nom: '',
-      prenom: '',
-      email: '',
-      telephone: '',
-      statut: 'Actif',
-      balance: 0
-    });
+    setFormData({ nif: '', nom: '', prenom: '', email: '', telephone: '', statut: 'Actif', balance: 0 });
     setBalanceUpdate({ amount: '', action: 'add' });
+    setErrors({});
   };
 
-  const handleSaveUser = async () => {
-    setLoading(true);
-    try {
-      if (modalType === 'add') {
-        await axios.post(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/auth/user/register`, {
-          ...formData,
-          password: 'defaultPassword123', // Should be handled securely
-          region: 'Unknown',
-          district: 'Unknown'
-        }, {
-          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-        });
-      } else if (modalType === 'edit') {
-        await axios.put(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/auth/users/${selectedUser.id}`, formData, {
-          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-        });
-      } else if (modalType === 'balance') {
-        await axios.post(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/payments/balance`, {
-          userId: selectedUser.id,
-          amount: parseFloat(balanceUpdate.amount),
-          action: balanceUpdate.action,
-          agent: 'Admin'
-        }, {
-          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-        });
-      }
-      handleCloseModal();
-      // Refresh contribuables
-      const response = await axios.get(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/auth/users`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-      });
-      setContribuables(response.data.data.filter(user => !user.isAdmin));
-    } catch (error) {
-      console.error('Erreur lors de l\'enregistrement:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const filteredContribuables = contribuables.filter(user => 
-    (user.nom.toLowerCase().includes(searchTerm.toLowerCase()) ||
-     user.nif.includes(searchTerm)) &&
-    (statusFilter ? user.statut === statusFilter : true) &&
-    (roleFilter ? user.role === roleFilter : true)
-  );
+  const filteredContribuables = contribuables.filter(user => {
+    const matchesSearch = !searchTerm || 
+      user.nif?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      user.nom?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      user.prenoms?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      user.email?.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesStatus = !statusFilter || user.statut === statusFilter;
+    const matchesRole = !roleFilter || (roleFilter === 'client' && !user.isAdmin) || (roleFilter === 'admin' && user.isAdmin);
+    return matchesSearch && matchesStatus && matchesRole;
+  });
 
   const renderContribuablesTab = () => (
-    <div className="contribuables-tab">
-      <div className="tab-header">
-        <h2>Contribuables</h2>
-        <div className="tab-controls">
-          <div className="search-bar">
-            <FaSearch />
-            <input
-              type="text"
-              placeholder="Rechercher par nom ou NIF..."
-              value={searchTerm}
-              onChange={handleSearch}
-            />
-          </div>
+    <div className="tab-pane">
+      <div className="controls">
+        <div className="search-bar">
+          <FaSearch className="search-icon" />
+          <input
+            type="text"
+            placeholder="Rechercher par NIF, nom, prénom ou email"
+            value={searchTerm}
+            onChange={handleSearch}
+          />
+        </div>
+        <div className="filters">
           <select value={statusFilter} onChange={handleStatusFilter}>
-            <option value="">Tous les statuts</option>
+            <option value="">Tous statuts</option>
             <option value="Actif">Actif</option>
             <option value="Suspendu">Suspendu</option>
             <option value="Bloqué">Bloqué</option>
           </select>
-          <button className="add-user-btn" onClick={() => handleOpenModal('add')}>
+          <select value={roleFilter} onChange={handleRoleFilter}>
+            <option value="">Tous rôles</option>
+            <option value="client">Contribuables</option>
+            <option value="admin">Administrateurs</option>
+          </select>
+          <button className="add-user-btn" onClick={() => handleOpenModal('create')}>
             <FaUserPlus /> Ajouter un contribuable
           </button>
         </div>
       </div>
-      <div className="table-container">
-        {loading ? (
-          <p>Chargement...</p>
-        ) : (
+
+      {loading ? (
+        <div className="loading">Chargement...</div>
+      ) : (
+        <div className="table-container">
           <table className="users-table">
             <thead>
               <tr>
@@ -193,8 +227,8 @@ const UtilisateursAdmin = () => {
                 <th>Prénom</th>
                 <th>Email</th>
                 <th>Téléphone</th>
-                <th>Solde (MGA)</th>
                 <th>Statut</th>
+                <th>Solde (MGA)</th>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -206,73 +240,79 @@ const UtilisateursAdmin = () => {
                   <td>{user.prenoms}</td>
                   <td>{user.email}</td>
                   <td>{user.telephone}</td>
-                  <td>{user.balance.toFixed(2)}</td>
-                  <td className={`status-${user.statut.toLowerCase()}`}>{user.statut}</td>
-                  <td className="actions">
-                    <button className="action-btn view" onClick={() => handleOpenModal('view', user)}>
-                      <FaEye />
-                    </button>
-                    <button className="action-btn edit" onClick={() => handleOpenModal('edit', user)}>
-                      <FaEdit />
-                    </button>
-                    <button className="action-btn balance" onClick={() => handleOpenModal('balance', user)}>
-                      <FaCreditCard />
-                    </button>
+                  <td>
+                    <span className={`status-badge ${user.statut?.toLowerCase()}`}>
+                      {user.statut}
+                    </span>
+                  </td>
+                  <td>{user.balance?.toFixed(2)} MGA</td>
+                  <td>
+                    <div className="action-buttons">
+                      <button className="action-btn view" title="Voir" onClick={() => handleOpenModal('view', user)}>
+                        <FaEye />
+                      </button>
+                      <button className="action-btn edit" title="Modifier" onClick={() => handleOpenModal('edit', user)}>
+                        <FaEdit />
+                      </button>
+                      <button className="action-btn balance" title="Gérer solde" onClick={() => handleOpenModal('balance', user)}>
+                        <FaCreditCard />
+                      </button>
+                      <button className="action-btn delete" title="Supprimer" onClick={() => handleDeleteUser(user.id)}>
+                        <FaUserTimes />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 
   const renderModal = () => {
     if (!showModal) return null;
-
     return (
       <div className="modal-overlay">
-        <div className="modal-content">
+        <div className="modal">
           <h2>
-            {modalType === 'add' && 'Ajouter un contribuable'}
-            {modalType === 'edit' && 'Modifier le contribuable'}
-            {modalType === 'view' && 'Détails du contribuable'}
-            {modalType === 'balance' && 'Gérer le solde'}
+            {modalType === 'view' ? 'Détails du contribuable' :
+             modalType === 'edit' ? 'Modifier le contribuable' :
+             modalType === 'create' ? 'Nouveau contribuable' :
+             'Gérer le solde'}
           </h2>
-
           {modalType === 'balance' ? (
-            <div className="modal-body">
+            <div className="modal-content">
               <div className="form-group">
                 <label>Montant (MGA)</label>
                 <input
                   type="number"
                   value={balanceUpdate.amount}
                   onChange={(e) => setBalanceUpdate({ ...balanceUpdate, amount: e.target.value })}
-                  placeholder="Entrez le montant"
+                  placeholder="0.00"
                 />
+                {errors.balanceUpdate && <span className="error">{errors.balanceUpdate}</span>}
               </div>
               <div className="form-group">
                 <label>Action</label>
-                <select
-                  value={balanceUpdate.action}
-                  onChange={(e) => setBalanceUpdate({ ...balanceUpdate, action: e.target.value })}
-                >
+                <select value={balanceUpdate.action} onChange={(e) => setBalanceUpdate({ ...balanceUpdate, action: e.target.value })}>
                   <option value="add">Ajouter</option>
-                  <option value="subtract">Retirer</option>
+                  <option value="subtract">Soustraire</option>
                 </select>
               </div>
             </div>
           ) : (
-            <div className="modal-body">
+            <div className="modal-content">
               <div className="form-group">
                 <label>NIF</label>
                 <input
                   type="text"
                   value={formData.nif}
                   onChange={(e) => setFormData({ ...formData, nif: e.target.value })}
-                  disabled={modalType === 'view'}
+                  disabled={modalType === 'view' || modalType === 'edit'}
                 />
+                {errors.nif && <span className="error">{errors.nif}</span>}
               </div>
               <div className="form-group">
                 <label>Nom</label>
@@ -282,6 +322,7 @@ const UtilisateursAdmin = () => {
                   onChange={(e) => setFormData({ ...formData, nom: e.target.value })}
                   disabled={modalType === 'view'}
                 />
+                {errors.nom && <span className="error">{errors.nom}</span>}
               </div>
               <div className="form-group">
                 <label>Prénom</label>
@@ -291,6 +332,7 @@ const UtilisateursAdmin = () => {
                   onChange={(e) => setFormData({ ...formData, prenom: e.target.value })}
                   disabled={modalType === 'view'}
                 />
+                {errors.prenom && <span className="error">{errors.prenom}</span>}
               </div>
               <div className="form-group">
                 <label>Email</label>
@@ -300,6 +342,7 @@ const UtilisateursAdmin = () => {
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                   disabled={modalType === 'view'}
                 />
+                {errors.email && <span className="error">{errors.email}</span>}
               </div>
               <div className="form-group">
                 <label>Téléphone</label>
@@ -309,6 +352,7 @@ const UtilisateursAdmin = () => {
                   onChange={(e) => setFormData({ ...formData, telephone: e.target.value })}
                   disabled={modalType === 'view'}
                 />
+                {errors.telephone && <span className="error">{errors.telephone}</span>}
               </div>
               <div className="form-group">
                 <label>Statut</label>
@@ -324,25 +368,16 @@ const UtilisateursAdmin = () => {
               </div>
               <div className="form-group">
                 <label>Solde (MGA)</label>
-                <input
-                  type="text"
-                  value={formData.balance.toFixed(2)}
-                  disabled
-                />
+                <input type="text" value={formData.balance.toFixed(2)} disabled />
               </div>
             </div>
           )}
-
           <div className="modal-footer">
             <button className="btn-cancel" onClick={handleCloseModal}>
               Annuler
             </button>
             {modalType !== 'view' && (
-              <button 
-                className="btn-save" 
-                onClick={handleSaveUser}
-                disabled={loading}
-              >
+              <button className="btn-save" onClick={modalType === 'balance' ? handleBalanceUpdate : handleSaveUser} disabled={loading}>
                 {loading ? <FaSpinner className="spinner" /> : <FaSave />}
                 {loading ? 'Enregistrement...' : 'Enregistrer'}
               </button>
@@ -363,35 +398,20 @@ const UtilisateursAdmin = () => {
           Gestion des contribuables et utilisateurs internes
         </p>
       </div>
-
       <div className="tabs-container">
-        <button 
-          className={`tab-button ${activeTab === 'contribuables' ? 'active' : ''}`}
-          onClick={() => setActiveTab('contribuables')}
-        >
-          <FaUsers />
-          <span>Contribuables</span>
+        <button className={`tab-button ${activeTab === 'contribuables' ? 'active' : ''}`} onClick={() => setActiveTab('contribuables')}>
+          <FaUsers /> <span>Contribuables</span>
         </button>
-        <button 
-          className={`tab-button ${activeTab === 'internes' ? 'active' : ''}`}
-          onClick={() => setActiveTab('internes')}
-        >
-          <FaUserTie />
-          <span>Utilisateurs Internes</span>
+        <button className={`tab-button ${activeTab === 'internes' ? 'active' : ''}`} onClick={() => setActiveTab('internes')}>
+          <FaUserTie /> <span>Utilisateurs Internes</span>
         </button>
-        <button 
-          className={`tab-button ${activeTab === 'roles' ? 'active' : ''}`}
-          onClick={() => setActiveTab('roles')}
-        >
-          <FaShieldAlt />
-          <span>Rôles & Permissions</span>
+        <button className={`tab-button ${activeTab === 'roles' ? 'active' : ''}`} onClick={() => setActiveTab('roles')}>
+          <FaShieldAlt /> <span>Rôles & Permissions</span>
         </button>
       </div>
-
       <div className="tab-content">
         {activeTab === 'contribuables' && renderContribuablesTab()}
       </div>
-
       {renderModal()}
     </div>
   );

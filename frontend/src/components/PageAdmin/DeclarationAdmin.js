@@ -1,17 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { 
-  FaPlus, 
-  FaFileAlt, 
-  FaCheckCircle, 
-  FaClock, 
-  FaSearch, 
-  FaEye,
-  FaEdit,
-  FaFilePdf,
-  FaFileExcel,
-  FaUser,
-  FaTimes
-} from 'react-icons/fa';
+import { FaPlus, FaFileAlt, FaCheckCircle, FaSearch, FaEye, FaEdit, FaUser, FaTimes, FaSave } from 'react-icons/fa';
+import axios from 'axios';
 import './DeclarationAdmin.css';
 
 const DeclarationAdmin = () => {
@@ -25,7 +14,7 @@ const DeclarationAdmin = () => {
   const [showNewDeclarationModal, setShowNewDeclarationModal] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(10);
-
+  const [errors, setErrors] = useState({});
   const [newDeclaration, setNewDeclaration] = useState({
     contribuable: '',
     nif: '',
@@ -34,7 +23,6 @@ const DeclarationAdmin = () => {
     montant: '',
     description: ''
   });
-
   const [stats, setStats] = useState({
     total: 0,
     validated: 0,
@@ -44,520 +32,328 @@ const DeclarationAdmin = () => {
     validatedAmount: 0
   });
 
-  const loadDeclarations = useCallback(() => {
-    const mockDeclarations = [
-      {
-        id: 'DEC-2024-001',
-        contribuable: 'RAKOTO Jean',
-        nif: 'NIF001234567',
-        typeImpot: 'TVA',
-        periode: '2024-08',
-        montant: 2500000,
-        datesoumission: '2024-08-15',
-        status: 'validee',
-        agent: 'Admin01'
-      },
-      {
-        id: 'DEC-2024-002',
-        contribuable: 'SARL FIHAVANANA',
-        nif: 'NIF987654321',
-        typeImpot: 'IS',
-        periode: '2024-Q2',
-        montant: 15000000,
-        datesoumission: '2024-08-12',
-        status: 'en_attente',
-        agent: 'Admin02'
-      },
-      {
-        id: 'DEC-2024-003',
-        contribuable: 'RABE Marie',
-        nif: 'NIF456789012',
-        typeImpot: 'IRSA',
-        periode: '2024-08',
-        montant: 800000,
-        datesoumission: '2024-08-18',
-        status: 'validee',
-        agent: 'Admin01'
-      },
-      {
-        id: 'DEC-2024-004',
-        contribuable: 'ETS MALAGASY',
-        nif: 'NIF123456789',
-        typeImpot: 'TVA',
-        periode: '2024-08',
-        montant: 5200000,
-        datesoumission: '2024-08-10',
-        status: 'rejetee',
-        agent: 'Admin03'
-      },
-      {
-        id: 'DEC-2024-005',
-        contribuable: 'ANDRIANA Paul',
-        nif: 'NIF789012345',
-        typeImpot: 'IR',
-        periode: '2024',
-        montant: 1200000,
-        datesoumission: '2024-08-14',
-        status: 'en_attente',
-        agent: 'Admin02'
-      }
-    ];
-
-    setDeclarations(mockDeclarations);
-    calculateStats(mockDeclarations);
-  }, []);
-
-  const calculateStats = (data) => {
-    const stats = {
-      total: data.length,
-      validated: data.filter(d => d.status === 'validee').length,
-      pending: data.filter(d => d.status === 'en_attente').length,
-      rejected: data.filter(d => d.status === 'rejetee').length,
-      totalAmount: data.reduce((sum, d) => sum + d.montant, 0),
-      validatedAmount: data.filter(d => d.status === 'validee').reduce((sum, d) => sum + d.montant, 0)
-    };
-    setStats(stats);
-  };
-
-  const applyFilters = useCallback(() => {
-    let filtered = declarations.filter(declaration => {
-      const matchesSearch = declaration.contribuable.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                           declaration.nif.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                           declaration.id.toLowerCase().includes(searchTerm.toLowerCase());
-      
-      const matchesStatus = filterStatus === 'all' || declaration.status === filterStatus;
-      const matchesType = filterType === 'all' || declaration.typeImpot === filterType;
-      const matchesPeriod = filterPeriod === 'all' || declaration.periode.includes(filterPeriod);
-
-      return matchesSearch && matchesStatus && matchesType && matchesPeriod;
-    });
-
-    setFilteredDeclarations(filtered);
-    setCurrentPage(1);
-  }, [searchTerm, filterStatus, filterType, filterPeriod, declarations]);
+  const loadDeclarations = useCallback(async () => {
+    try {
+      const response = await axios.get(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/declarations/admin/list`, {
+        params: { status: filterStatus, typeImpot: filterType, periode: filterPeriod, search: searchTerm },
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+      });
+      const declarationsData = response.data.data;
+      setDeclarations(declarationsData);
+      setFilteredDeclarations(declarationsData); // Ensure declarations is used
+      updateStats(declarationsData);
+    } catch (error) {
+      alert(error.response?.data?.message || 'Erreur lors du chargement des déclarations');
+    }
+  }, [filterStatus, filterType, filterPeriod, searchTerm]);
 
   useEffect(() => {
     loadDeclarations();
   }, [loadDeclarations]);
 
-  useEffect(() => {
-    applyFilters();
-  }, [applyFilters]);
-
-  const handleNewDeclaration = (e) => {
-    e.preventDefault();
-    const declaration = {
-      id: `DEC-2024-${String(declarations.length + 1).padStart(3, '0')}`,
-      contribuable: newDeclaration.contribuable,
-      nif: newDeclaration.nif,
-      typeImpot: newDeclaration.typeImpot,
-      periode: newDeclaration.periode,
-      montant: parseInt(newDeclaration.montant),
-      datesoumission: new Date().toISOString().split('T')[0],
-      status: 'en_attente',
-      agent: 'Admin_Current'
+  const updateStats = (declarations) => {
+    const stats = {
+      total: declarations.length,
+      validated: declarations.filter(d => d.status === 'validee').length,
+      pending: declarations.filter(d => d.status === 'en_attente').length,
+      rejected: declarations.filter(d => d.status === 'rejetee').length,
+      totalAmount: declarations.reduce((sum, d) => sum + (d.montant || 0), 0),
+      validatedAmount: declarations.filter(d => d.status === 'validee').reduce((sum, d) => sum + (d.montant || 0), 0)
     };
-
-    const updatedDeclarations = [declaration, ...declarations];
-    setDeclarations(updatedDeclarations);
-    calculateStats(updatedDeclarations);
-    setShowNewDeclarationModal(false);
-    setNewDeclaration({
-      contribuable: '',
-      nif: '',
-      typeImpot: '',
-      periode: '',
-      montant: '',
-      description: ''
-    });
+    setStats(stats);
   };
 
-  const handleStatusChange = (declarationId, newStatus) => {
-    const updatedDeclarations = declarations.map(d => 
-      d.id === declarationId ? { ...d, status: newStatus } : d
-    );
-    setDeclarations(updatedDeclarations);
-    calculateStats(updatedDeclarations);
+  const handleStatusChange = async (id, status) => {
+    try {
+      await axios.post(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/declarations/admin/update-status/${id}`, { status }, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+      });
+      alert(`Déclaration ${status === 'validee' ? 'validée' : 'rejetée'} avec succès`);
+      loadDeclarations();
+    } catch (error) {
+      alert(error.response?.data?.message || 'Erreur lors de la mise à jour du statut');
+    }
   };
 
-  const exportData = (format) => {
-    console.log(`Exporting data in ${format} format`);
+  const validateNewDeclaration = () => {
+    const newErrors = {};
+    if (!newDeclaration.nif || !/^\d{12}$/.test(newDeclaration.nif)) {
+      newErrors.nif = 'NIF doit être 12 chiffres';
+    }
+    if (!newDeclaration.contribuable) newErrors.contribuable = 'Contribuable requis';
+    if (!newDeclaration.typeImpot) newErrors.typeImpot = 'Type d\'impôt requis';
+    if (!newDeclaration.periode) newErrors.periode = 'Période requise';
+    if (!newDeclaration.montant || newDeclaration.montant <= 0) newErrors.montant = 'Montant requis et doit être positif';
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
+  const handleCreateDeclaration = async () => {
+    if (!validateNewDeclaration()) return;
+    try {
+      await axios.post(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/declarations/admin/create`, newDeclaration, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+      });
+      alert('Déclaration créée avec succès');
+      setShowNewDeclarationModal(false);
+      setNewDeclaration({ contribuable: '', nif: '', typeImpot: '', periode: '', montant: '', description: '' });
+      setErrors({});
+      loadDeclarations();
+    } catch (error) {
+      setErrors({ api: error.response?.data?.message || 'Erreur lors de la création de la déclaration' });
+    }
   };
 
   const formatAmount = (amount) => {
-    return new Intl.NumberFormat('fr-FR').format(amount) + ' Ar';
+    return new Intl.NumberFormat('fr-MG', { style: 'currency', currency: 'MGA' }).format(amount);
   };
 
   const getStatusBadge = (status) => {
-    const statusConfig = {
-      validee: { class: 'success', text: 'Validée', icon: FaCheckCircle },
-      en_attente: { class: 'warning', text: 'En attente', icon: FaClock },
-      rejetee: { class: 'danger', text: 'Rejetée', icon: FaTimes }
-    };
-
-    const config = statusConfig[status];
-    const IconComponent = config.icon;
-
-    return (
-      <span className={`status-badge ${config.class}`}>
-        <IconComponent className="status-icon" />
-        {config.text}
-      </span>
-    );
+    const statusClass = {
+      validee: 'validated',
+      en_attente: 'pending',
+      rejetee: 'rejected',
+      brouillon: 'draft'
+    }[status] || '';
+    return <span className={`status-badge ${statusClass}`}>{status}</span>;
   };
 
-  const paginatedData = filteredDeclarations.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage
-  );
-
   const totalPages = Math.ceil(filteredDeclarations.length / itemsPerPage);
+  const paginatedDeclarations = filteredDeclarations.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
-  const tabs = [
-    { id: 'new', label: 'Nouvelle déclaration', icon: FaPlus },
-    { id: 'list', label: 'Liste des déclarations', icon: FaFileAlt },
-    { id: 'validated', label: 'Déclarations validées', icon: FaCheckCircle },
-    { id: 'pending', label: 'En attente', icon: FaClock }
-  ];
+  const renderListTab = () => (
+    <div className="tab-pane">
+      <div className="controls">
+        <div className="search-bar">
+          <FaSearch className="search-icon" />
+          <input
+            type="text"
+            placeholder="Rechercher par NIF, contribuable ou ID"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
+        </div>
+        <div className="filters">
+          <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
+            <option value="all">Tous statuts</option>
+            <option value="validee">Validée</option>
+            <option value="en_attente">En attente</option>
+            <option value="rejetee">Rejetée</option>
+            <option value="brouillon">Brouillon</option>
+          </select>
+          <select value={filterType} onChange={(e) => setFilterType(e.target.value)}>
+            <option value="all">Tous types</option>
+            <option value="revenu">Revenu</option>
+            <option value="tva">TVA</option>
+            <option value="professionnelle">Professionnelle</option>
+            <option value="foncier">Foncier</option>
+          </select>
+          <select value={filterPeriod} onChange={(e) => setFilterPeriod(e.target.value)}>
+            <option value="all">Toutes périodes</option>
+            <option value="2024">2024</option>
+            <option value="2023">2023</option>
+          </select>
+          <button className="add-declaration-btn" onClick={() => setShowNewDeclarationModal(true)}>
+            <FaPlus /> Nouvelle déclaration
+          </button>
+        </div>
+      </div>
+      <div className="stats-container">
+        <div className="stat-card">
+          <span className="stat-value">{stats.total}</span>
+          <span className="stat-label">Total Déclarations</span>
+        </div>
+        <div className="stat-card">
+          <span className="stat-value">{stats.validated}</span>
+          <span className="stat-label">Validées</span>
+        </div>
+        <div className="stat-card">
+          <span className="stat-value">{stats.pending}</span>
+          <span className="stat-label">En attente</span>
+        </div>
+        <div className="stat-card">
+          <span className="stat-value">{stats.rejected}</span>
+          <span className="stat-label">Rejetées</span>
+        </div>
+        <div className="stat-card">
+          <span className="stat-value">{formatAmount(stats.totalAmount)}</span>
+          <span className="stat-label">Montant Total</span>
+        </div>
+        <div className="stat-card">
+          <span className="stat-value">{formatAmount(stats.validatedAmount)}</span>
+          <span className="stat-label">Montant Validé</span>
+        </div>
+      </div>
+      <div className="table-container">
+        <table className="declarations-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Contribuable</th>
+              <th>NIF</th>
+              <th>Type d'impôt</th>
+              <th>Période</th>
+              <th>Montant (MGA)</th>
+              <th>Date de soumission</th>
+              <th>Statut</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {paginatedDeclarations.map(declaration => (
+              <tr key={declaration.id}>
+                <td>{declaration.id}</td>
+                <td>{declaration.contribuable}</td>
+                <td>{declaration.nif}</td>
+                <td>{declaration.typeImpot}</td>
+                <td>{declaration.periode}</td>
+                <td className="amount-cell">{formatAmount(declaration.montant)}</td>
+                <td>{new Date(declaration.dateSoumission).toLocaleDateString('fr-FR')}</td>
+                <td>{getStatusBadge(declaration.status)}</td>
+                <td>
+                  <div className="action-buttons">
+                    <button className="action-btn view" title="Voir">
+                      <FaEye />
+                    </button>
+                    <button className="action-btn edit" title="Modifier" onClick={() => {
+                      setNewDeclaration({
+                        contribuable: declaration.contribuable,
+                        nif: declaration.nif,
+                        typeImpot: declaration.typeImpot,
+                        periode: declaration.periode,
+                        montant: declaration.montant,
+                        description: declaration.description
+                      });
+                      setShowNewDeclarationModal(true);
+                    }}>
+                      <FaEdit />
+                    </button>
+                    {declaration.status === 'en_attente' && (
+                      <>
+                        <button className="action-btn validate" title="Valider" onClick={() => handleStatusChange(declaration.id, 'validee')}>
+                          <FaCheckCircle />
+                        </button>
+                        <button className="action-btn reject" title="Rejeter" onClick={() => handleStatusChange(declaration.id, 'rejetee')}>
+                          <FaTimes />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {totalPages > 1 && (
+        <div className="pagination">
+          <button onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))} disabled={currentPage === 1} className="pagination-btn">
+            Précédent
+          </button>
+          <span className="pagination-info">Page {currentPage} sur {totalPages}</span>
+          <button onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))} disabled={currentPage === totalPages} className="pagination-btn">
+            Suivant
+          </button>
+        </div>
+      )}
+      {showNewDeclarationModal && (
+        <div className="modal-overlay">
+          <div className="modal">
+            <h2>{newDeclaration.id ? 'Modifier la déclaration' : 'Nouvelle déclaration'}</h2>
+            <div className="modal-content">
+              {errors.api && <div className="error-message" style={{ color: 'red', textAlign: 'center' }}>{errors.api}</div>}
+              <div className="form-group">
+                <label>NIF</label>
+                <input
+                  type="text"
+                  value={newDeclaration.nif}
+                  onChange={(e) => setNewDeclaration({ ...newDeclaration, nif: e.target.value })}
+                />
+                {errors.nif && <span className="error">{errors.nif}</span>}
+              </div>
+              <div className="form-group">
+                <label>Contribuable</label>
+                <input
+                  type="text"
+                  value={newDeclaration.contribuable}
+                  onChange={(e) => setNewDeclaration({ ...newDeclaration, contribuable: e.target.value })}
+                />
+                {errors.contribuable && <span className="error">{errors.contribuable}</span>}
+              </div>
+              <div className="form-group">
+                <label>Type d'impôt</label>
+                <select value={newDeclaration.typeImpot} onChange={(e) => setNewDeclaration({ ...newDeclaration, typeImpot: e.target.value })}>
+                  <option value="">Sélectionner</option>
+                  <option value="revenu">Revenu</option>
+                  <option value="tva">TVA</option>
+                  <option value="professionnelle">Professionnelle</option>
+                  <option value="foncier">Foncier</option>
+                </select>
+                {errors.typeImpot && <span className="error">{errors.typeImpot}</span>}
+              </div>
+              <div className="form-group">
+                <label>Période</label>
+                <input
+                  type="text"
+                  value={newDeclaration.periode}
+                  onChange={(e) => setNewDeclaration({ ...newDeclaration, periode: e.target.value })}
+                  placeholder="Ex: 2024"
+                />
+                {errors.periode && <span className="error">{errors.periode}</span>}
+              </div>
+              <div className="form-group">
+                <label>Montant (MGA)</label>
+                <input
+                  type="number"
+                  value={newDeclaration.montant}
+                  onChange={(e) => setNewDeclaration({ ...newDeclaration, montant: e.target.value })}
+                  placeholder="0.00"
+                />
+                {errors.montant && <span className="error">{errors.montant}</span>}
+              </div>
+              <div className="form-group">
+                <label>Description</label>
+                <textarea
+                  value={newDeclaration.description}
+                  onChange={(e) => setNewDeclaration({ ...newDeclaration, description: e.target.value })}
+                  placeholder="Description optionnelle"
+                />
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button className="btn-cancel" onClick={() => {
+                setShowNewDeclarationModal(false);
+                setNewDeclaration({ contribuable: '', nif: '', typeImpot: '', periode: '', montant: '', description: '' });
+                setErrors({});
+              }}>
+                Annuler
+              </button>
+              <button className="btn-save" onClick={handleCreateDeclaration}>
+                <FaSave /> Enregistrer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="declaration-admin">
-      <div className="declaration-header">
-        <h1>Gestion des Déclarations Fiscales</h1>
-        <p>Administration des déclarations - République de Madagascar</p>
+      <div className="page-header">
+        <h1 className="page-title">📋 Déclarations - Vue Administrateur</h1>
+        <p className="page-description">Gestion des déclarations fiscales</p>
       </div>
-
-      <div className="stats-overview">
-        <div className="stat-card total">
-          <div className="stat-icon">
-            <FaFileAlt />
-          </div>
-          <div className="stat-content">
-            <h3>{stats.total}</h3>
-            <p>Total déclarations</p>
-            <span className="stat-amount">{formatAmount(stats.totalAmount)}</span>
-          </div>
-        </div>
-
-        <div className="stat-card validated">
-          <div className="stat-icon">
-            <FaCheckCircle />
-          </div>
-          <div className="stat-content">
-            <h3>{stats.validated}</h3>
-            <p>Validées</p>
-            <span className="stat-amount">{formatAmount(stats.validatedAmount)}</span>
-          </div>
-        </div>
-
-        <div className="stat-card pending">
-          <div className="stat-icon">
-            <FaClock />
-          </div>
-          <div className="stat-content">
-            <h3>{stats.pending}</h3>
-            <p>En attente</p>
-            <span className="stat-amount">{formatAmount(stats.totalAmount - stats.validatedAmount)}</span>
-          </div>
-        </div>
-
-        <div className="stat-card rejected">
-          <div className="stat-icon">
-            <FaTimes />
-          </div>
-          <div className="stat-content">
-            <h3>{stats.rejected}</h3>
-            <p>Rejetées</p>
-          </div>
-        </div>
+      <div className="tabs-container">
+        <button className={`tab-button ${activeTab === 'list' ? 'active' : ''}`} onClick={() => setActiveTab('list')}>
+          <FaFileAlt /> Liste
+        </button>
+        <button className={`tab-button ${activeTab === 'stats' ? 'active' : ''}`} onClick={() => setActiveTab('stats')}>
+          <FaUser /> Statistiques
+        </button>
       </div>
-
-      <div className="tabs-navigation">
-        {tabs.map(tab => {
-          const IconComponent = tab.icon;
-          return (
-            <button
-              key={tab.id}
-              className={`tab-btn ${activeTab === tab.id ? 'active' : ''}`}
-              onClick={() => setActiveTab(tab.id)}
-            >
-              <IconComponent className="tab-icon" />
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
-
       <div className="tab-content">
-        {activeTab === 'new' && (
-          <>
-            <button 
-              className="open-modal-btn"
-              onClick={() => setShowNewDeclarationModal(true)}
-            >
-              <FaPlus /> Ouvrir le formulaire de déclaration
-            </button>
-            
-            {showNewDeclarationModal && (
-              <div className="modal-overlay">
-                <div className="modal-content">
-                  <div className="modal-header">
-                    <h3>Créer une nouvelle déclaration</h3>
-                    <button 
-                      className="close-modal-btn"
-                      onClick={() => setShowNewDeclarationModal(false)}
-                    >
-                      <FaTimes />
-                    </button>
-                  </div>
-                  <div className="section-header">
-                    <p>Saisie manuelle d'une déclaration fiscale</p>
-                  </div>
-                  
-                  <form onSubmit={handleNewDeclaration} className="declaration-form">
-                    <div className="form-grid">
-                      <div className="form-group">
-                        <label>Contribuable</label>
-                        <input
-                          type="text"
-                          value={newDeclaration.contribuable}
-                          onChange={(e) => setNewDeclaration({...newDeclaration, contribuable: e.target.value})}
-                          placeholder="Nom du contribuable"
-                          required
-                        />
-                      </div>
-
-                      <div className="form-group">
-                        <label>NIF (Numéro d'Identification Fiscale)</label>
-                        <input
-                          type="text"
-                          value={newDeclaration.nif}
-                          onChange={(e) => setNewDeclaration({...newDeclaration, nif: e.target.value})}
-                          placeholder="NIF123456789"
-                          required
-                        />
-                      </div>
-
-                      <div className="form-group">
-                        <label>Type d'impôt</label>
-                        <select
-                          value={newDeclaration.typeImpot}
-                          onChange={(e) => setNewDeclaration({...newDeclaration, typeImpot: e.target.value})}
-                          required
-                        >
-                          <option value="">Sélectionner le type</option>
-                          <option value="TVA">TVA - Taxe sur la Valeur Ajoutée</option>
-                          <option value="IRSA">IRSA - Impôt sur les Revenus Salariaux</option>
-                          <option value="IS">IS - Impôt sur les Sociétés</option>
-                          <option value="IR">IR - Impôt sur le Revenu</option>
-                          <option value="IBS">IBS - Impôt sur les Bénéfices des Sociétés</option>
-                        </select>
-                      </div>
-
-                      <div className="form-group">
-                        <label>Période</label>
-                        <input
-                          type="text"
-                          value={newDeclaration.periode}
-                          onChange={(e) => setNewDeclaration({...newDeclaration, periode: e.target.value})}
-                          placeholder="2024-08 ou 2024-Q2"
-                          required
-                        />
-                      </div>
-
-                      <div className="form-group">
-                        <label>Montant déclaré (Ar)</label>
-                        <input
-                          type="number"
-                          value={newDeclaration.montant}
-                          onChange={(e) => setNewDeclaration({...newDeclaration, montant: e.target.value})}
-                          placeholder="Montant en Ariary"
-                          required
-                        />
-                      </div>
-
-                      <div className="form-group full-width">
-                        <label>Description (optionnel)</label>
-                        <textarea
-                          value={newDeclaration.description}
-                          onChange={(e) => setNewDeclaration({...newDeclaration, description: e.target.value})}
-                          placeholder="Notes ou observations"
-                          rows="3"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="form-actions">
-                      <button type="submit" className="submit-btn">
-                        <FaPlus /> Créer la déclaration
-                      </button>
-                      <button 
-                        type="button" 
-                        className="cancel-btn"
-                        onClick={() => setShowNewDeclarationModal(false)}
-                      >
-                        Annuler
-                      </button>
-                    </div>
-                  </form>
-                </div>
-              </div>
-            )}
-          </>
-        )}
-
-        {(activeTab === 'list' || activeTab === 'validated' || activeTab === 'pending') && (
-          <div className="declarations-list-section">
-            <div className="list-controls">
-              <div className="search-filters">
-                <div className="search-box">
-                  <FaSearch className="search-icon" />
-                  <input
-                    type="text"
-                    placeholder="Rechercher par contribuable, NIF ou référence..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                  />
-                </div>
-
-                <div className="filters">
-                  <select
-                    value={filterStatus}
-                    onChange={(e) => setFilterStatus(e.target.value)}
-                  >
-                    <option value="all">Tous les statuts</option>
-                    <option value="validee">Validées</option>
-                    <option value="en_attente">En attente</option>
-                    <option value="rejetee">Rejetées</option>
-                  </select>
-
-                  <select
-                    value={filterType}
-                    onChange={(e) => setFilterType(e.target.value)}
-                  >
-                    <option value="all">Tous les types</option>
-                    <option value="TVA">TVA</option>
-                    <option value="IRSA">IRSA</option>
-                    <option value="IS">IS</option>
-                    <option value="IR">IR</option>
-                  </select>
-
-                  <select
-                    value={filterPeriod}
-                    onChange={(e) => setFilterPeriod(e.target.value)}
-                  >
-                    <option value="all">Toutes les périodes</option>
-                    <option value="2024-08">Août 2024</option>
-                    <option value="2024-Q2">Q2 2024</option>
-                    <option value="2024">Année 2024</option>
-                  </select>
-                </div>
-
-                <div className="export-buttons">
-                  <button onClick={() => exportData('excel')} className="export-btn excel">
-                    <FaFileExcel /> Excel
-                  </button>
-                  <button onClick={() => exportData('pdf')} className="export-btn pdf">
-                    <FaFilePdf /> PDF
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div className="declarations-table">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Référence</th>
-                    <th>Contribuable</th>
-                    <th>NIF</th>
-                    <th>Type</th>
-                    <th>Période</th>
-                    <th>Montant</th>
-                    <th>Date</th>
-                    <th>Statut</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {paginatedData.map(declaration => (
-                    <tr key={declaration.id}>
-                      <td className="ref-cell">{declaration.id}</td>
-                      <td className="contribuable-cell">
-                        <div className="contribuable-info">
-                          <FaUser className="user-icon" />
-                          {declaration.contribuable}
-                        </div>
-                      </td>
-                      <td>{declaration.nif}</td>
-                      <td>
-                        <span className={`type-badge ${declaration.typeImpot.toLowerCase()}`}>
-                          {declaration.typeImpot}
-                        </span>
-                      </td>
-                      <td>{declaration.periode}</td>
-                      <td className="amount-cell">{formatAmount(declaration.montant)}</td>
-                      <td>{declaration.datesoumission}</td>
-                      <td>{getStatusBadge(declaration.status)}</td>
-                      <td>
-                        <div className="action-buttons">
-                          <button className="action-btn view" title="Voir">
-                            <FaEye />
-                          </button>
-                          <button className="action-btn edit" title="Modifier">
-                            <FaEdit />
-                          </button>
-                          {declaration.status === 'en_attente' && (
-                            <>
-                              <button 
-                                className="action-btn validate" 
-                                title="Valider"
-                                onClick={() => handleStatusChange(declaration.id, 'validee')}
-                              >
-                                <FaCheckCircle />
-                              </button>
-                              <button 
-                                className="action-btn reject" 
-                                title="Rejeter"
-                                onClick={() => handleStatusChange(declaration.id, 'rejetee')}
-                              >
-                                <FaTimes />
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {totalPages > 1 && (
-              <div className="pagination">
-                <button 
-                  onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-                  disabled={currentPage === 1}
-                  className="pagination-btn"
-                >
-                  Précédent
-                </button>
-                
-                <span className="pagination-info">
-                  Page {currentPage} sur {totalPages}
-                </span>
-                
-                <button 
-                  onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
-                  disabled={currentPage === totalPages}
-                  className="pagination-btn"
-                >
-                  Suivant
-                </button>
-              </div>
-            )}
-          </div>
-        )}
+        {activeTab === 'list' && renderListTab()}
       </div>
     </div>
   );

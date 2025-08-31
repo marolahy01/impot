@@ -63,7 +63,7 @@ const AdminLogin = () => {
       setShowSuccess(true);
       setTimeout(() => {
         setShowSuccess(false);
-        window.location.href = redirectPath;
+        window.location.href = redirectPath || '/admin/declarations'; // Fallback to admin declarations
       }, 3000);
     } catch (error) {
       console.error('Admin login error:', {

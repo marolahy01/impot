@@ -21,12 +21,17 @@ import Settings from './components/PageClient/Settings';
 import Notifications from './components/PageClient/Notifications';
 import Assistance from './components/PageClient/Assistance';
 
+// Composants admin imbriqués
+import DeclarationAdmin from './components/PageAdmin/DeclarationAdmin';
+import UtilisateursAdmin from './components/PageAdmin/UtilisateursAdmin';
+
 // Auth Context
 export const AuthContext = React.createContext();
 
 function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(null); // null for loading state
   const [userRole, setUserRole] = useState(null);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     const validateToken = async () => {
@@ -37,14 +42,10 @@ function App() {
         setUserRole(null);
         return;
       }
-
       const validationEndpoint = role === 'admin' ? '/api/auth/admin/validate' : '/api/auth/client/validate';
       try {
-        const response = await axios.get(`${process.env.REACT_APP_API_URL || 'http://localhost:8000'}${validationEndpoint}`, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          },
+        const response = await axios.get(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}${validationEndpoint}`, {
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
           timeout: 15000,
         });
         if (response.data.success) {
@@ -52,10 +53,11 @@ function App() {
           setUserRole(role);
           console.log('Token validated:', { role, token });
         } else {
-          throw new Error(response.data.message || 'Token validation failed');
+          throw new Error(response.data.message || 'Token invalide');
         }
       } catch (error) {
-        console.error('Token validation error:', error.message);
+        console.error('Erreur de validation du token:', error.message);
+        setError(error.response?.data?.message || 'Erreur de validation du token');
         localStorage.removeItem('token');
         localStorage.removeItem('role');
         localStorage.removeItem('user_data');
@@ -63,91 +65,78 @@ function App() {
         setUserRole(null);
       }
     };
-
     validateToken();
   }, []);
 
   const login = async (credentials) => {
     try {
       const response = await axios.post(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/auth/user/login`, credentials, {
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json' }
       });
       if (response.data.success) {
-        localStorage.setItem('token', response.data.data.token);
-        localStorage.setItem('role', response.data.data.userType);
-        localStorage.setItem('user_data', JSON.stringify({
-          identifier: credentials.identifier,
-          user_type: response.data.data.userType,
-          is_verified: response.data.data.isVerified,
-        }));
+        const { token, userType } = response.data.data;
+        localStorage.setItem('token', token);
+        localStorage.setItem('role', userType);
+        localStorage.setItem('user_data', JSON.stringify(response.data.data));
         setIsAuthenticated(true);
-        setUserRole(response.data.data.userType);
-        const redirectPath = response.data.data.isVerified ? 
-          (response.data.data.userType === 'admin' ? '/admin/dashboard' : '/client/dashboard') : 
-          '/verify';
-        console.log('Login success:', { isAuthenticated: true, userRole: response.data.data.userType, redirectPath });
-        return redirectPath;
+        setUserRole(userType);
+        setError('');
+        return userType === 'admin' ? '/admin/dashboard' : '/client/dashboard';
       } else {
         throw new Error(response.data.message || 'Connexion échouée');
       }
     } catch (error) {
-      console.error('Login error:', error.response?.data, error.message);
-      throw new Error(error.response?.data?.message || error.message || 'Erreur de connexion au serveur');
+      setError(error.response?.data?.message || 'Erreur lors de la connexion');
+      throw error;
     }
   };
 
   const adminLogin = async (credentials) => {
     try {
-      const response = await axios.post(`${process.env.REACT_APP_API_URL || 'http://localhost:8000'}/api/auth/admin/login`, credentials, {
-        headers: { 'Content-Type': 'application/json' },
+      const response = await axios.post(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/auth/admin/login`, credentials, {
+        headers: { 'Content-Type': 'application/json' }
       });
       if (response.data.success) {
-        localStorage.setItem('token', response.data.data.token);
-        localStorage.setItem('role', response.data.data.userType);
-        localStorage.setItem('user_data', JSON.stringify({
-          identifier: credentials.identifier,
-          user_type: response.data.data.userType,
-          is_verified: response.data.data.isVerified,
-        }));
+        const { token, userType } = response.data.data;
+        localStorage.setItem('token', token);
+        localStorage.setItem('role', userType);
+        localStorage.setItem('user_data', JSON.stringify(response.data.data));
         setIsAuthenticated(true);
-        setUserRole(response.data.data.userType);
-        const redirectPath = response.data.data.isVerified ? '/admin/dashboard' : '/verify';
-        console.log('Admin login success:', { isAuthenticated: true, userRole: response.data.data.userType, redirectPath });
-        return redirectPath;
+        setUserRole(userType);
+        setError('');
+        return '/admin/dashboard';
       } else {
         throw new Error(response.data.message || 'Connexion admin échouée');
       }
     } catch (error) {
-      console.error('Admin login error:', error.response?.data, error.message);
-      throw new Error(error.response?.data?.message || error.message || 'Erreur de connexion au serveur');
+      setError(error.response?.data?.message || 'Erreur lors de la connexion admin');
+      throw error;
     }
   };
 
-  const logout = async () => {
-    try {
-      localStorage.removeItem('token');
-      localStorage.removeItem('role');
-      localStorage.removeItem('user_data');
-      setIsAuthenticated(false);
-      setUserRole(null);
-      return '/login';
-    } catch (error) {
-      throw new Error(error.message || 'Erreur lors de la déconnexion');
-    }
+  const logout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('role');
+    localStorage.removeItem('user_data');
+    setIsAuthenticated(false);
+    setUserRole(null);
+    setError('');
   };
 
-  const register = async (credentials) => {
+  const register = async (userData) => {
     try {
-      const response = await axios.post(`${process.env.REACT_APP_API_URL || 'http://localhost:8000'}/api/auth/user/register`, credentials, {
-        headers: { 'Content-Type': 'application/json' },
+      const response = await axios.post(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/auth/user/register`, userData, {
+        headers: { 'Content-Type': 'application/json' }
       });
       if (response.data.success) {
-        return '/login';
+        setError('');
+        return true;
       } else {
-        throw new Error(response.data.message || 'Inscription échouée');
+        throw new Error(response.data.message || 'Erreur d\'inscription');
       }
     } catch (error) {
-      throw new Error(error.response?.data?.message || error.message || 'Erreur d\'inscription');
+      setError(error.response?.data?.message || 'Erreur d\'inscription');
+      return false;
     }
   };
 
@@ -163,18 +152,17 @@ function App() {
         color: '#ffffff',
       }}>
         <div style={{ textAlign: 'center' }}>
-          <div
-            style={{
-              width: '50px',
-              height: '50px',
-              border: '5px solid #333',
-              borderTop: '5px solid #007bff',
-              borderRadius: '50%',
-              animation: 'spin 1s linear infinite',
-              margin: '0 auto 20px',
-            }}
-          ></div>
+          <div style={{
+            width: '50px',
+            height: '50px',
+            border: '5px solid #333',
+            borderTop: '5px solid #007bff',
+            borderRadius: '50%',
+            animation: 'spin 1s linear infinite',
+            margin: '0 auto 20px',
+          }}></div>
           Validation en cours...
+          {error && <div style={{ color: 'red', marginTop: '10px' }}>{error}</div>}
         </div>
         <style>
           {`
@@ -200,10 +188,7 @@ function App() {
         <Route path="/admin/login" element={<AdminLogin />} />
 
         {/* Client - Routes imbriquées */}
-        <Route
-          path="/client"
-          element={isAuthenticated && userRole === 'client' ? <PageClient /> : <Navigate to="/login" />}
-        >
+        <Route path="/client" element={isAuthenticated && userRole === 'client' ? <PageClient /> : <Navigate to="/login" />}>
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="new-declaration" element={<NewDeclaration />} />
           <Route path="payments" element={<Payments />} />
@@ -215,7 +200,15 @@ function App() {
           <Route path="*" element={<Navigate to="/client/dashboard" replace />} />
         </Route>
 
-        {/* Route par défaut pour les chemins non trouvés */}
+        {/* Admin - Routes imbriquées */}
+        <Route path="/admin" element={isAuthenticated && userRole === 'admin' ? <Admin /> : <Navigate to="/admin/login" />}>
+          <Route path="dashboard" element={<DeclarationAdmin />} />
+          <Route path="declarations" element={<DeclarationAdmin />} />
+          <Route path="utilisateurs" element={<UtilisateursAdmin />} />
+          <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
+        </Route>
+
+        {/* Route par défaut */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </AuthContext.Provider>

@@ -64,7 +64,7 @@ const Login = () => {
       setShowSuccess(true);
       setTimeout(() => {
         setShowSuccess(false);
-        window.location.href = redirectPath;
+        window.location.href = redirectPath || '/client/dashboard'; // Fallback to client dashboard
       }, 3000);
     } catch (error) {
       console.error('Login error:', {
