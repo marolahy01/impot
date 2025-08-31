@@ -20,7 +20,6 @@ import History from './components/PageClient/History';
 import Settings from './components/PageClient/Settings';
 import Notifications from './components/PageClient/Notifications';
 import Assistance from './components/PageClient/Assistance';
-import Profile from './components/PageClient/Profile';
 
 // Auth Context
 export const AuthContext = React.createContext();
@@ -212,7 +211,6 @@ function App() {
           <Route path="settings" element={<Settings />} />
           <Route path="notifications" element={<Notifications />} />
           <Route path="assistance" element={<Assistance />} />
-          <Route path="profile" element={<Profile />} />
           <Route path="logout" element={<Navigate to="/" replace onEnter={logout} />} />
           <Route path="*" element={<Navigate to="/client/dashboard" replace />} />
         </Route>

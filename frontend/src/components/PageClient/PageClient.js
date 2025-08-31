@@ -8,7 +8,6 @@ import History from './History';
 import Settings from './Settings';
 import Notifications from './Notifications';
 import Assistance from './Assistance';
-import Profile from './Profile';
 
 function PageClient({ setLanguage, language }) {
   return (
@@ -27,7 +26,6 @@ function PageClient({ setLanguage, language }) {
           <Route path="settings" element={<Settings />} />
           <Route path="notifications" element={<Notifications />} />
           <Route path="assistance" element={<Assistance />} />
-          <Route path="profile" element={<Profile />} />
           
           {/* Route de fallback */}
           <Route path="*" element={<Navigate to="dashboard" replace />} />

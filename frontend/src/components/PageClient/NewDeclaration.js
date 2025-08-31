@@ -1,28 +1,21 @@
 import React, { useState } from 'react';
-import { FaUser, FaEuroSign, FaFileAlt, FaCalculator, FaSave, FaPaperPlane, FaPlus, FaTrash, FaCheckCircle, FaExclamationTriangle, FaArrowLeft, FaArrowRight } from 'react-icons/fa';
+import { FaEuroSign, FaFileAlt, FaCalculator, FaSave, FaPaperPlane, FaPlus, FaTrash, FaCheckCircle, FaExclamationTriangle, FaArrowLeft, FaArrowRight } from 'react-icons/fa';
 import { motion } from 'framer-motion';
+import axios from 'axios';
 import './NewDeclaration.css';
 
 function NewDeclaration() {
   const [currentStep, setCurrentStep] = useState(1);
   const [formData, setFormData] = useState({
-    personalInfo: {
-      firstName: '',
-      lastName: '',
-      taxNumber: '',
-      address: '',
-      city: '',
-      postalCode: '',
-      phone: '',
-      email: ''
-    },
     incomes: [
       { type: 'Salaire', amount: '', description: '' }
     ],
     deductions: [
       { type: 'Frais professionnels', amount: '', description: '' }
     ],
-    declarationType: 'revenu'
+    declarationType: 'revenu',
+    periode: '2024', // Added default periode
+    description: ''
   });
 
   const [calculatedTax, setCalculatedTax] = useState(0);
@@ -30,10 +23,9 @@ function NewDeclaration() {
   const [validationErrors, setValidationErrors] = useState({});
 
   const steps = [
-    { number: 1, title: 'Informations personnelles', icon: FaUser },
-    { number: 2, title: 'Revenus', icon: FaEuroSign },
-    { number: 3, title: 'Déductions', icon: FaFileAlt },
-    { number: 4, title: 'Calcul et validation', icon: FaCalculator }
+    { number: 1, title: 'Revenus', icon: FaEuroSign },
+    { number: 2, title: 'Déductions', icon: FaFileAlt },
+    { number: 3, title: 'Calcul', icon: FaCalculator }
   ];
 
   const incomeTypes = [
@@ -61,14 +53,6 @@ function NewDeclaration() {
         [section]: prev[section].map((item, i) => 
           i === index ? { ...item, [field]: value } : item
         )
-      }));
-    } else if (section === 'personalInfo') {
-      setFormData(prev => ({
-        ...prev,
-        personalInfo: {
-          ...prev.personalInfo,
-          [field]: value
-        }
       }));
     } else {
       setFormData(prev => ({
@@ -107,19 +91,13 @@ function NewDeclaration() {
     
     switch (step) {
       case 1:
-        if (!formData.personalInfo.firstName) errors.firstName = 'Prénom requis';
-        if (!formData.personalInfo.lastName) errors.lastName = 'Nom requis';
-        if (!formData.personalInfo.taxNumber) errors.taxNumber = 'Numéro fiscal requis';
-        if (!formData.personalInfo.email) errors.email = 'Email requis';
-        break;
-      case 2:
         formData.incomes.forEach((income, index) => {
           if (!income.amount || income.amount <= 0) {
             errors[`income_${index}`] = 'Montant requis';
           }
         });
         break;
-      case 3:
+      case 2:
         break;
       default:
         break;
@@ -150,10 +128,10 @@ function NewDeclaration() {
 
   const nextStep = () => {
     if (validateStep(currentStep)) {
-      if (currentStep === 3) {
+      if (currentStep === 2) {
         calculateTax();
       }
-      setCurrentStep(prev => Math.min(prev + 1, 4));
+      setCurrentStep(prev => Math.min(prev + 1, 3));
     }
   };
 
@@ -161,12 +139,35 @@ function NewDeclaration() {
     setCurrentStep(prev => Math.max(prev - 1, 1));
   };
 
-  const handleSubmit = () => {
-    setIsSubmitted(true);
+  const handleSubmit = async () => {
+    try {
+      const token = localStorage.getItem('token'); // Assuming token is stored in localStorage
+      await axios.post('/api/declarations/create', formData, {
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      });
+      setIsSubmitted(true);
+    } catch (error) {
+      console.error('Failed to submit declaration:', error);
+      alert('Erreur lors de la soumission de la déclaration');
+    }
   };
 
-  const saveDraft = () => {
-    alert('Brouillon sauvegardé avec succès !');
+  const saveDraft = async () => {
+    try {
+      const token = localStorage.getItem('token'); // Assuming token is stored in localStorage
+      const response = await axios.post('/api/declarations/save-draft', formData, {
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      });
+      alert('Brouillon sauvegardé avec succès !');
+      console.log('Draft saved:', response.data);
+    } catch (error) {
+      console.error('Failed to save draft:', error);
+      alert('Erreur lors de la sauvegarde du brouillon');
+    }
   };
 
   if (isSubmitted) {
@@ -196,9 +197,6 @@ function NewDeclaration() {
             <button className="btn primary" onClick={() => window.print()}>
               Imprimer le récépissé
             </button>
-            <button className="btn secondary" onClick={() => setIsSubmitted(false)}>
-              Nouvelle déclaration
-            </button>
           </div>
         </motion.div>
       </div>
@@ -208,165 +206,65 @@ function NewDeclaration() {
   return (
     <div className="new-declaration">
       <div className="declaration-container">
-        <motion.div 
-          className="declaration-header"
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-        >
+        <div className="declaration-header">
           <h1>Nouvelle déclaration</h1>
           <div className="declaration-type-selector">
-            <select 
-              value={formData.declarationType} 
-              onChange={(e) => handleInputChange(null, 'declarationType', e.target.value)}
+            <select
               className="type-select"
+              value={formData.declarationType}
+              onChange={(e) => handleInputChange(null, 'declarationType', e.target.value)}
             >
-              <option value="revenu">Déclaration de revenus</option>
-              <option value="tva">Déclaration TVA</option>
-              <option value="professionnelle">Taxe professionnelle</option>
-              <option value="foncier">Impôt foncier</option>
+              <option value="revenu">Revenu</option>
+              <option value="tva">TVA</option>
+              <option value="professionnelle">Professionnelle</option>
+              <option value="foncier">Foncier</option>
             </select>
           </div>
-        </motion.div>
+        </div>
 
         <div className="steps-indicator">
-          {steps.map((step) => (
-            <div key={step.number} className={`step ${currentStep >= step.number ? 'active' : ''} ${currentStep === step.number ? 'current' : ''}`}>
-              <div className="step-icon">
-                <step.icon />
-              </div>
+          {steps.map(step => (
+            <div
+              key={step.number}
+              className={`step ${currentStep === step.number ? 'active' : ''}`}
+            >
+              <step.icon className="step-icon" />
               <div className="step-content">
-                <span className="step-number">{step.number}</span>
+                <span className="step-number">Étape {step.number}</span>
                 <span className="step-title">{step.title}</span>
               </div>
             </div>
           ))}
         </div>
 
-        <motion.div 
+        <motion.div
           className="form-content"
-          key={currentStep}
-          initial={{ opacity: 0, x: 20 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.3 }}
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5 }}
         >
           {currentStep === 1 && (
             <div className="form-section">
-              <h2><FaUser /> Informations personnelles</h2>
-              <div className="form-grid">
-                <div className="form-group">
-                  <label>Prénom *</label>
-                  <input
-                    type="text"
-                    value={formData.personalInfo.firstName}
-                    onChange={(e) => handleInputChange('personalInfo', 'firstName', e.target.value)}
-                    className={validationErrors.firstName ? 'error' : ''}
-                    placeholder="Votre prénom"
-                  />
-                  {validationErrors.firstName && (
-                    <span className="error-text">{validationErrors.firstName}</span>
-                  )}
-                </div>
-                <div className="form-group">
-                  <label>Nom *</label>
-                  <input
-                    type="text"
-                    value={formData.personalInfo.lastName}
-                    onChange={(e) => handleInputChange('personalInfo', 'lastName', e.target.value)}
-                    className={validationErrors.lastName ? 'error' : ''}
-                    placeholder="Votre nom"
-                  />
-                  {validationErrors.lastName && (
-                    <span className="error-text">{validationErrors.lastName}</span>
-                  )}
-                </div>
-                <div className="form-group">
-                  <label>Numéro fiscal *</label>
-                  <input
-                    type="text"
-                    value={formData.personalInfo.taxNumber}
-                    onChange={(e) => handleInputChange('personalInfo', 'taxNumber', e.target.value)}
-                    className={validationErrors.taxNumber ? 'error' : ''}
-                    placeholder="Votre numéro fiscal"
-                  />
-                  {validationErrors.taxNumber && (
-                    <span className="error-text">{validationErrors.taxNumber}</span>
-                  )}
-                </div>
-                <div className="form-group">
-                  <label>Email *</label>
-                  <input
-                    type="email"
-                    value={formData.personalInfo.email}
-                    onChange={(e) => handleInputChange('personalInfo', 'email', e.target.value)}
-                    className={validationErrors.email ? 'error' : ''}
-                    placeholder="votre.email@example.com"
-                  />
-                  {validationErrors.email && (
-                    <span className="error-text">{validationErrors.email}</span>
-                  )}
-                </div>
-                <div className="form-group">
-                  <label>Adresse</label>
-                  <input
-                    type="text"
-                    value={formData.personalInfo.address}
-                    onChange={(e) => handleInputChange('personalInfo', 'address', e.target.value)}
-                    placeholder="Votre adresse"
-                  />
-                </div>
-                <div className="form-group">
-                  <label>Ville</label>
-                  <input
-                    type="text"
-                    value={formData.personalInfo.city}
-                    onChange={(e) => handleInputChange('personalInfo', 'city', e.target.value)}
-                    placeholder="Votre ville"
-                  />
-                </div>
-                <div className="form-group">
-                  <label>Code postal</label>
-                  <input
-                    type="text"
-                    value={formData.personalInfo.postalCode}
-                    onChange={(e) => handleInputChange('personalInfo', 'postalCode', e.target.value)}
-                    placeholder="Code postal"
-                  />
-                </div>
-                <div className="form-group">
-                  <label>Téléphone</label>
-                  <input
-                    type="tel"
-                    value={formData.personalInfo.phone}
-                    onChange={(e) => handleInputChange('personalInfo', 'phone', e.target.value)}
-                    placeholder="Votre téléphone"
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {currentStep === 2 && (
-            <div className="form-section">
+              <h2><FaEuroSign /> Revenus</h2>
               <div className="section-header">
-                <h2><FaEuroSign /> Déclaration des revenus</h2>
+                <h3>Ajouter vos revenus</h3>
                 <button className="add-btn" onClick={() => addItem('incomes')}>
                   <FaPlus /> Ajouter un revenu
                 </button>
               </div>
               <div className="items-list">
                 {formData.incomes.map((income, index) => (
-                  <motion.div 
-                    key={index} 
+                  <motion.div
+                    key={index}
                     className="item-card"
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
+                    initial={{ opacity: 0, x: -20 }}
+                    animate={{ opacity: 1, x: 0 }}
                     transition={{ duration: 0.3 }}
                   >
                     <div className="item-header">
-                      <span className="item-number">Revenu #{index + 1}</span>
+                      <h4>Revenu #{index + 1}</h4>
                       {formData.incomes.length > 1 && (
-                        <button 
+                        <button
                           className="remove-btn"
                           onClick={() => removeItem('incomes', index)}
                         >
@@ -387,18 +285,17 @@ function NewDeclaration() {
                         </select>
                       </div>
                       <div className="form-group">
-                        <label>Montant (€) *</label>
+                        <label>Montant (€)</label>
                         <input
                           type="number"
                           min="0"
                           step="0.01"
                           value={income.amount}
                           onChange={(e) => handleInputChange('incomes', 'amount', e.target.value, index)}
-                          className={validationErrors[`income_${index}`] ? 'error' : ''}
                           placeholder="0.00"
                         />
                         {validationErrors[`income_${index}`] && (
-                          <span className="error-text">{validationErrors[`income_${index}`]}</span>
+                          <span className="error">{validationErrors[`income_${index}`]}</span>
                         )}
                       </div>
                       <div className="form-group full-width">
@@ -417,27 +314,28 @@ function NewDeclaration() {
             </div>
           )}
 
-          {currentStep === 3 && (
+          {currentStep === 2 && (
             <div className="form-section">
+              <h2><FaFileAlt /> Déductions</h2>
               <div className="section-header">
-                <h2><FaFileAlt /> Déductions et frais</h2>
+                <h3>Ajouter vos déductions</h3>
                 <button className="add-btn" onClick={() => addItem('deductions')}>
                   <FaPlus /> Ajouter une déduction
                 </button>
               </div>
               <div className="items-list">
                 {formData.deductions.map((deduction, index) => (
-                  <motion.div 
-                    key={index} 
+                  <motion.div
+                    key={index}
                     className="item-card"
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
+                    initial={{ opacity: 0, x: -20 }}
+                    animate={{ opacity: 1, x: 0 }}
                     transition={{ duration: 0.3 }}
                   >
                     <div className="item-header">
-                      <span className="item-number">Déduction #{index + 1}</span>
+                      <h4>Déduction #{index + 1}</h4>
                       {formData.deductions.length > 1 && (
-                        <button 
+                        <button
                           className="remove-btn"
                           onClick={() => removeItem('deductions', index)}
                         >
@@ -484,7 +382,7 @@ function NewDeclaration() {
             </div>
           )}
 
-          {currentStep === 4 && (
+          {currentStep === 3 && (
             <div className="form-section">
               <h2><FaCalculator /> Calcul et validation</h2>
               <div className="calculation-summary">
@@ -516,10 +414,6 @@ function NewDeclaration() {
                   <h4>Vérification des données</h4>
                   <div className="check-item">
                     <FaCheckCircle className="check-icon success" />
-                    <span>Informations personnelles complètes</span>
-                  </div>
-                  <div className="check-item">
-                    <FaCheckCircle className="check-icon success" />
                     <span>Au moins un revenu déclaré</span>
                   </div>
                   <div className="check-item">
@@ -548,7 +442,7 @@ function NewDeclaration() {
           </div>
           
           <div className="nav-right">
-            {currentStep < 4 ? (
+            {currentStep < 3 ? (
               <button className="nav-btn primary" onClick={nextStep}>
                 Suivant <FaArrowRight />
               </button>

@@ -1,31 +1,101 @@
-import React, { useState } from 'react';
-import { FaCreditCard, FaPaypal, FaUniversity, FaCheckCircle, FaExclamationTriangle } from 'react-icons/fa';
+import React, { useState, useEffect, useContext } from 'react';
+import { FaCreditCard, FaPaypal, FaUniversity, FaExclamationTriangle } from 'react-icons/fa';
 import { motion } from 'framer-motion';
+import axios from 'axios';
+import { AuthContext } from '../../App';
 import './Payments.css';
 
 function Payments() {
+  const { token } = useContext(AuthContext);
   const [selectedPayment, setSelectedPayment] = useState(null);
   const [paymentMethod, setPaymentMethod] = useState('card');
+  const [pendingPayments, setPendingPayments] = useState([]);
+  const [paymentHistory, setPaymentHistory] = useState([]);
+  const [userData, setUserData] = useState({ id: null, balance: 0 });
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState(null);
 
-  const pendingPayments = [
-    { id: 1, type: 'TVA Trimestrielle', amount: 850.25, dueDate: '2024-03-31', urgent: true },
-    { id: 2, type: 'Impôt sur le revenu', amount: 1250.50, dueDate: '2024-04-15', urgent: false },
-    { id: 3, type: 'Taxe professionnelle', amount: 350.00, dueDate: '2024-04-30', urgent: false }
-  ];
+  useEffect(() => {
+    const fetchData = async () => {
+      setIsLoading(true);
+      try {
+        // Fetch user info to get balance
+        const userResponse = await axios.get(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/auth/user/me`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        setUserData({ id: userResponse.data.data.id, balance: userResponse.data.data.balance });
 
-  const paymentHistory = [
-    { id: 1, type: 'TVA', amount: 450.75, date: '2024-02-28', status: 'Payé', method: 'Carte bancaire' },
-    { id: 2, type: 'Impôt revenus', amount: 1100.00, date: '2024-02-15', status: 'Payé', method: 'Virement' },
-    { id: 3, type: 'Taxe professionnelle', amount: 300.00, date: '2024-01-31', status: 'Payé', method: 'PayPal' }
-  ];
+        // Fetch user payments
+        const paymentsResponse = await axios.get(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/payments/user/${userResponse.data.data.id}`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const payments = paymentsResponse.data.data;
+        setPendingPayments(payments.filter(p => p.status === 'en_attente').map(p => ({
+          id: p.id,
+          type: p.typeImpot,
+          amount: p.paymentAmount,
+          dueDate: p.dateCreation.split('T')[0],
+          urgent: new Date(p.dateCreation) < new Date(new Date().setDate(new Date().getDate() + 7)),
+          declarationId: p.declaration ? p.declaration.id : null
+        })));
+        setPaymentHistory(payments.filter(p => p.status !== 'en_attente').map(p => ({
+          id: p.id,
+          type: p.typeImpot,
+          amount: p.paymentAmount,
+          date: p.dateValidation ? p.dateValidation.split('T')[0] : p.dateCreation.split('T')[0],
+          status: p.status === 'confirme' ? 'Payé' : 'Rejeté',
+          method: p.methodePaiement
+        })));
+      } catch (err) {
+        setError('Erreur lors du chargement des données');
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    if (token) {
+      fetchData();
+    }
+  }, [token]);
 
   const handlePayment = (payment) => {
     setSelectedPayment(payment);
   };
 
-  const processPayment = () => {
-    alert(`Paiement de ${selectedPayment.amount.toFixed(2)} € effectué avec succès !`);
-    setSelectedPayment(null);
+  const processPayment = async () => {
+    if (!selectedPayment) return;
+
+    setIsLoading(true);
+    try {
+      const response = await axios.post(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/payments`, {
+        userId: userData.id,
+        declarationId: selectedPayment.declarationId,
+        typeImpot: selectedPayment.type,
+        amount: selectedPayment.amount,
+        method: paymentMethod
+      }, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+
+      if (response.data.success) {
+        setUserData(prev => ({ ...prev, balance: prev.balance - selectedPayment.amount }));
+        setPendingPayments(prev => prev.filter(p => p.id !== selectedPayment.id));
+        setPaymentHistory(prev => [...prev, {
+          id: response.data.data.id,
+          type: selectedPayment.type,
+          amount: selectedPayment.amount,
+          date: new Date().toISOString().split('T')[0],
+          status: 'Payé',
+          method: paymentMethod
+        }]);
+        setSelectedPayment(null);
+        alert(`Paiement de ${selectedPayment.amount.toFixed(2)} MGA effectué avec succès !`);
+      }
+    } catch (err) {
+      setError('Erreur lors du traitement du paiement');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -40,159 +110,127 @@ function Payments() {
           <h1>Paiements</h1>
           <div className="payments-summary">
             <div className="summary-item">
+              <span className="summary-label">Solde disponible</span>
+              <span className="summary-value">{userData.balance.toFixed(2)} MGA</span>
+            </div>
+            <div className="summary-item">
               <span className="summary-label">Total à payer</span>
               <span className="summary-value">
-                {pendingPayments.reduce((sum, p) => sum + p.amount, 0).toFixed(2)} €
+                {pendingPayments.reduce((sum, p) => sum + p.amount, 0).toFixed(2)} MGA
               </span>
             </div>
           </div>
         </motion.div>
 
-        <div className="payments-grid">
-          <motion.div 
-            className="payments-card pending-payments"
-            initial={{ opacity: 0, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.5, delay: 0.2 }}
-          >
-            <h2>Paiements en attente</h2>
-            <div className="payments-list">
-              {pendingPayments.map((payment) => (
-                <div key={payment.id} className={`payment-item ${payment.urgent ? 'urgent' : ''}`}>
-                  <div className="payment-info">
-                    <div className="payment-details">
-                      <span className="payment-type">{payment.type}</span>
-                      <span className="payment-due">Échéance: {payment.dueDate}</span>
-                      {payment.urgent && (
-                        <span className="urgent-badge">
-                          <FaExclamationTriangle /> Urgent
-                        </span>
-                      )}
-                    </div>
-                    <div className="payment-amount">
-                      {payment.amount.toFixed(2)} €
-                    </div>
-                  </div>
-                  <button 
-                    className="pay-btn"
-                    onClick={() => handlePayment(payment)}
-                  >
-                    Payer maintenant
-                  </button>
-                </div>
-              ))}
-            </div>
-          </motion.div>
+        {error && (
+          <div className="error-message">
+            <FaExclamationTriangle />
+            {error}
+          </div>
+        )}
 
-          <motion.div 
-            className="payments-card payment-history"
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.5, delay: 0.3 }}
-          >
-            <h2>Historique des paiements</h2>
-            <div className="history-list">
-              {paymentHistory.map((payment) => (
-                <div key={payment.id} className="history-item">
-                  <div className="history-info">
-                    <FaCheckCircle className="status-icon paid" />
-                    <div className="history-details">
-                      <span className="history-type">{payment.type}</span>
-                      <span className="history-date">{payment.date}</span>
+        {isLoading ? (
+          <p>Chargement...</p>
+        ) : (
+          <div className="payments-grid">
+            <motion.div 
+              className="payments-card pending-payments"
+              initial={{ opacity: 0, x: -20 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.5, delay: 0.2 }}
+            >
+              <h2>Paiements en attente</h2>
+              {pendingPayments.length === 0 ? (
+                <p>Aucun paiement en attente</p>
+              ) : (
+                <div className="payments-list">
+                  {pendingPayments.map(payment => (
+                    <div key={payment.id} className={`payment-item ${payment.urgent ? 'urgent' : ''}`}>
+                      <div className="payment-info">
+                        <span className="payment-type">{payment.type}</span>
+                        <span className="payment-amount">{payment.amount.toFixed(2)} MGA</span>
+                        <span className="payment-date">Échéance: {payment.dueDate}</span>
+                        {payment.urgent && (
+                          <span className="urgent-tag">
+                            <FaExclamationTriangle /> Urgent
+                          </span>
+                        )}
+                      </div>
+                      <button className="pay-btn" onClick={() => handlePayment(payment)}>
+                        Payer maintenant
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </motion.div>
+
+            <motion.div 
+              className="payments-card payment-history"
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.5, delay: 0.4 }}
+            >
+              <h2>Historique des paiements</h2>
+              {paymentHistory.length === 0 ? (
+                <p>Aucun historique de paiement</p>
+              ) : (
+                <div className="history-list">
+                  {paymentHistory.map(payment => (
+                    <div key={payment.id} className="history-item">
+                      <div className="history-info">
+                        <span className="history-type">{payment.type}</span>
+                        <span className="history-amount">{payment.amount.toFixed(2)} MGA</span>
+                        <span className="history-date">{payment.date}</span>
+                        <span className={`history-status ${payment.status.toLowerCase()}`}>
+                          {payment.status}
+                        </span>
+                      </div>
                       <span className="history-method">{payment.method}</span>
                     </div>
-                  </div>
-                  <div className="history-amount">
-                    {payment.amount.toFixed(2)} €
-                  </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          </motion.div>
-        </div>
+              )}
+            </motion.div>
+          </div>
+        )}
 
         {selectedPayment && (
           <motion.div 
-            className="payment-modal-overlay"
+            className="modal-overlay"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.3 }}
-            onClick={() => setSelectedPayment(null)}
           >
             <motion.div 
               className="payment-modal"
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
+              initial={{ scale: 0.8, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
               transition={{ duration: 0.3 }}
-              onClick={(e) => e.stopPropagation()}
             >
-              <div className="modal-header">
-                <h3>Paiement - {selectedPayment.type}</h3>
+              <h3>Payer {selectedPayment.amount.toFixed(2)} MGA pour {selectedPayment.type}</h3>
+              <div className="payment-methods">
                 <button 
-                  className="close-btn"
-                  onClick={() => setSelectedPayment(null)}
+                  className={`method-btn ${paymentMethod === 'card' ? 'active' : ''}`}
+                  onClick={() => setPaymentMethod('card')}
                 >
-                  ×
+                  <FaCreditCard /> Carte bancaire
+                </button>
+                <button 
+                  className={`method-btn ${paymentMethod === 'bank' ? 'active' : ''}`}
+                  onClick={() => setPaymentMethod('bank')}
+                >
+                  <FaUniversity /> Virement bancaire
+                </button>
+                <button 
+                  className={`method-btn ${paymentMethod === 'paypal' ? 'active' : ''}`}
+                  onClick={() => setPaymentMethod('paypal')}
+                >
+                  <FaPaypal /> PayPal
                 </button>
               </div>
 
-              <div className="modal-content">
-                <div className="payment-details-modal">
-                  <div className="detail-row">
-                    <span>Type de taxe:</span>
-                    <span>{selectedPayment.type}</span>
-                  </div>
-                  <div className="detail-row">
-                    <span>Montant:</span>
-                    <span className="amount">{selectedPayment.amount.toFixed(2)} €</span>
-                  </div>
-                  <div className="detail-row">
-                    <span>Échéance:</span>
-                    <span>{selectedPayment.dueDate}</span>
-                  </div>
-                </div>
-
-                <div className="payment-methods">
-                  <h4>Méthode de paiement</h4>
-                  <div className="methods-grid">
-                    <label className={`method-card ${paymentMethod === 'card' ? 'selected' : ''}`}>
-                      <input 
-                        type="radio" 
-                        name="paymentMethod" 
-                        value="card"
-                        checked={paymentMethod === 'card'}
-                        onChange={(e) => setPaymentMethod(e.target.value)}
-                      />
-                      <FaCreditCard />
-                      <span>Carte bancaire</span>
-                    </label>
-                    
-                    <label className={`method-card ${paymentMethod === 'bank' ? 'selected' : ''}`}>
-                      <input 
-                        type="radio" 
-                        name="paymentMethod" 
-                        value="bank"
-                        checked={paymentMethod === 'bank'}
-                        onChange={(e) => setPaymentMethod(e.target.value)}
-                      />
-                      <FaUniversity />
-                      <span>Virement</span>
-                    </label>
-                    
-                    <label className={`method-card ${paymentMethod === 'paypal' ? 'selected' : ''}`}>
-                      <input 
-                        type="radio" 
-                        name="paymentMethod" 
-                        value="paypal"
-                        checked={paymentMethod === 'paypal'}
-                        onChange={(e) => setPaymentMethod(e.target.value)}
-                      />
-                      <FaPaypal />
-                      <span>PayPal</span>
-                    </label>
-                  </div>
-                </div>
-
+              <div className="payment-form">
                 {paymentMethod === 'card' && (
                   <div className="card-form">
                     <div className="form-row">
@@ -254,8 +292,9 @@ function Payments() {
                 <button 
                   className="confirm-btn"
                   onClick={processPayment}
+                  disabled={isLoading}
                 >
-                  Confirmer le paiement
+                  {isLoading ? 'Traitement...' : 'Confirmer le paiement'}
                 </button>
               </div>
             </motion.div>

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { FaHome, FaFileAlt, FaMoneyBillWave, FaHistory, FaBell, FaQuestionCircle, FaSignOutAlt, FaSearch, FaUserCircle, FaBars, FaSun, FaMoon } from 'react-icons/fa';
+import { FaHome, FaFileAlt, FaMoneyBillWave, FaHistory, FaBell, FaQuestionCircle, FaSignOutAlt, FaSearch, FaBars } from 'react-icons/fa';
 import { motion } from 'framer-motion';
 import './Topbar.css';
 
@@ -42,8 +42,7 @@ function Topbar() {
           whileHover={{ scale: 1.1, textShadow: '0 0 10px var(--primary-green)' }}
           className="logo"
         >
-          <Link to="/" className="menu-link">
-            TaxPro
+          <Link to="dashboard" className="menu-link">
           </Link>
         </motion.div>
         <div className="desktop-menu">
@@ -74,15 +73,7 @@ function Topbar() {
             <FaSearch className="search-icon" />
           </div>
           <span className="date-time">{currentDateTime}</span>
-          <button onClick={toggleTheme} className="theme-button">
-            {isDarkMode ? <FaSun /> : <FaMoon />}
-          </button>
-          <motion.div whileHover={{ scale: 1.05 }}>
-            <Link to="profile" className="profile">
-              <FaUserCircle size={30} />
-              Prénom
-            </Link>
-          </motion.div>
+          
           <motion.button
             whileHover={{ scale: 1.05 }}
             className="logout-button logout-desktop"

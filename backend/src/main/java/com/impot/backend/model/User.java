@@ -46,6 +46,9 @@ public class User {
     @Column(name = "is_verified")
     private boolean isVerified;
 
+    @Column(name = "balance")
+    private Double balance = 0.0;
+
     // Getters and Setters
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -87,4 +90,7 @@ public class User {
 
     public boolean isVerified() { return isVerified; }
     public void setIsVerified(boolean isVerified) { this.isVerified = isVerified; }
+
+    public Double getBalance() { return balance; }
+    public void setBalance(Double balance) { this.balance = balance; }
 }
