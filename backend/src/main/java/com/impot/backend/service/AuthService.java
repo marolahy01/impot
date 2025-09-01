@@ -43,8 +43,8 @@ public class AuthService {
         if (userRepository.existsByCin(user.getCin())) {
             throw new IllegalArgumentException("Ce CIN est déjà utilisé");
         }
-        user.setIsAdmin(false); // Ensure only non-admin accounts can be created
-        user.setIsVerified(true); 
+        user.setIsAdmin(false);
+        user.setIsVerified(true);
         user.setToken(UUID.randomUUID().toString());
         userRepository.save(user);
     }

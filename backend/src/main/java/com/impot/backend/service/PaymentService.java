@@ -127,7 +127,6 @@ public class PaymentService {
         stats.put("confirmedAmount", confirmedAmount);
         stats.put("pendingAmount", pendingAmount);
 
-        // Payment method distribution
         Map<String, Long> methodCount = allPayments.stream()
                 .collect(Collectors.groupingBy(Payment::getMethodePaiement, Collectors.counting()));
         stats.put("paymentMethodStats", methodCount.entrySet().stream()

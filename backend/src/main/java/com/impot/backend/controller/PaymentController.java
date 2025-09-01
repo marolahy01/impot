@@ -3,6 +3,7 @@ package com.impot.backend.controller;
 import com.impot.backend.model.Payment;
 import com.impot.backend.model.User;
 import com.impot.backend.service.PaymentService;
+import com.impot.backend.repository.UserRepository;
 import lombok.Data;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,19 +11,24 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
 
 @RestController
-@RequestMapping("/api/payments")
+@RequestMapping("/api")
 public class PaymentController {
 
     private static final Logger logger = LoggerFactory.getLogger(PaymentController.class);
     private final PaymentService paymentService;
+    private final UserRepository userRepository;
 
-    public PaymentController(PaymentService paymentService) {
+    public PaymentController(PaymentService paymentService, UserRepository userRepository) {
         this.paymentService = paymentService;
+        this.userRepository = userRepository;
     }
 
-    @PostMapping
+    @PostMapping("/payments")
     public ResponseEntity<?> createPayment(@RequestBody PaymentRequest request,
                                            @RequestHeader(value = "Authorization", required = false) String authHeader) {
         logger.info("Received payment creation request: {}", request);
@@ -40,31 +46,72 @@ public class PaymentController {
                     request.getAmount(),
                     request.getMethod()
             );
-            return ResponseEntity.ok(new Response("Paiement créé avec succès", true, payment));
+            // Include dueDate in the response
+            Map<String, Object> paymentResponse = Map.of(
+                "id", payment.getId(),
+                "typeImpot", payment.getTypeImpot(),
+                "paymentAmount", payment.getPaymentAmount(),
+                "methodePaiement", payment.getMethodePaiement(),
+                "status", payment.getStatus(),
+                "dateCreation", payment.getDateCreation(),
+                "dateValidation", payment.getDateValidation(),
+                "declaration", Map.of(
+                    "id", payment.getDeclaration().getId(),
+                    "dueDate", payment.getDeclaration().getDeadlineDate()
+                )
+            );
+            return ResponseEntity.ok(new Response("Paiement créé avec succès", true, paymentResponse));
         } catch (Exception e) {
             logger.error("Payment creation failed: {}", e.getMessage());
             return ResponseEntity.badRequest().body(new Response(e.getMessage(), false));
         }
     }
 
-    @PutMapping("/{paymentId}/status")
+    @PutMapping("/payments/{paymentId}/status")
     public ResponseEntity<?> updatePaymentStatus(@PathVariable String paymentId,
                                                  @RequestBody StatusUpdateRequest request) {
         logger.info("Received payment status update request for paymentId: {}", paymentId);
         try {
             Payment payment = paymentService.updatePaymentStatus(paymentId, request.getStatus(), request.getAgent());
-            return ResponseEntity.ok(new Response("Statut du paiement mis à jour", true, payment));
+            Map<String, Object> paymentResponse = Map.of(
+                "id", payment.getId(),
+                "typeImpot", payment.getTypeImpot(),
+                "paymentAmount", payment.getPaymentAmount(),
+                "methodePaiement", payment.getMethodePaiement(),
+                "status", payment.getStatus(),
+                "dateCreation", payment.getDateCreation(),
+                "dateValidation", payment.getDateValidation(),
+                "declaration", Map.of(
+                    "id", payment.getDeclaration().getId(),
+                    "dueDate", payment.getDeclaration().getDeadlineDate()
+                )
+            );
+            return ResponseEntity.ok(new Response("Statut du paiement mis à jour", true, paymentResponse));
         } catch (Exception e) {
             logger.error("Payment status update failed: {}", e.getMessage());
             return ResponseEntity.badRequest().body(new Response(e.getMessage(), false));
         }
     }
 
-    @GetMapping("/user/{userId}")
+    @GetMapping("/payments/user/{userId}")
     public ResponseEntity<?> getUserPayments(@PathVariable Long userId) {
         logger.info("Received request for payments of user: {}", userId);
         try {
-            List<Payment> payments = paymentService.getUserPayments(userId);
+            List<Map<String, Object>> payments = paymentService.getUserPayments(userId).stream()
+                .map(payment -> Map.of(
+                    "id", payment.getId(),
+                    "typeImpot", payment.getTypeImpot(),
+                    "paymentAmount", payment.getPaymentAmount(),
+                    "methodePaiement", payment.getMethodePaiement(),
+                    "status", payment.getStatus(),
+                    "dateCreation", payment.getDateCreation(),
+                    "dateValidation", payment.getDateValidation(),
+                    "declaration", Map.of(
+                        "id", payment.getDeclaration().getId(),
+                        "dueDate", payment.getDeclaration().getDeadlineDate()
+                    )
+                ))
+                .collect(Collectors.toList());
             return ResponseEntity.ok(new Response("Paiements récupérés", true, payments));
         } catch (Exception e) {
             logger.error("Failed to retrieve payments: {}", e.getMessage());
@@ -72,7 +119,7 @@ public class PaymentController {
         }
     }
 
-    @PostMapping("/balance")
+    @PostMapping("/payments/balance")
     public ResponseEntity<?> updateUserBalance(@RequestBody BalanceUpdateRequest request) {
         logger.info("Received balance update request for user: {}", request.getUserId());
         try {
@@ -89,7 +136,7 @@ public class PaymentController {
         }
     }
 
-    @GetMapping("/admin/stats")
+    @GetMapping("/payments/admin/stats")
     public ResponseEntity<?> getPaymentStats(@RequestHeader("Authorization") String authHeader) {
         logger.info("Received payment stats request");
         try {
@@ -99,6 +146,22 @@ public class PaymentController {
             return ResponseEntity.ok(new Response("Statistiques récupérées", true, paymentService.getPaymentStats()));
         } catch (Exception e) {
             logger.error("Failed to retrieve payment stats: {}", e.getMessage());
+            return ResponseEntity.badRequest().body(new Response(e.getMessage(), false));
+        }
+    }
+
+    @GetMapping("/users/{userId}")
+    public ResponseEntity<?> getUser(@PathVariable Long userId, @RequestHeader("Authorization") String authHeader) {
+        logger.info("Received request for user data: {}", userId);
+        try {
+            if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+                throw new IllegalArgumentException("Token manquant ou invalide");
+            }
+            User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("Utilisateur non trouvé"));
+            return ResponseEntity.ok(new Response("Utilisateur récupéré", true, user));
+        } catch (Exception e) {
+            logger.error("Failed to retrieve user: {}", e.getMessage());
             return ResponseEntity.badRequest().body(new Response(e.getMessage(), false));
         }
     }
