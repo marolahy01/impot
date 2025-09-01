@@ -13,12 +13,14 @@ function PageClient({ setLanguage, language }) {
   return (
     <div>
       <Topbar setLanguage={setLanguage} language={language} />
-      <main style={{  }}>
+      <main style={{ 
+        marginTop: '70px', // Match topbar height
+        minHeight: 'calc(100vh - 70px)', // Full viewport height minus topbar
+        width: '100%',
+        boxSizing: 'border-box'
+      }}>
         <Routes>
-          {/* Route par défaut - redirige vers dashboard */}
           <Route path="/" element={<Navigate to="dashboard" replace />} />
-          
-          {/* Routes des pages */}
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="new-declaration" element={<NewDeclaration />} />
           <Route path="payments" element={<Payments />} />
@@ -26,8 +28,6 @@ function PageClient({ setLanguage, language }) {
           <Route path="settings" element={<Settings />} />
           <Route path="notifications" element={<Notifications />} />
           <Route path="assistance" element={<Assistance />} />
-          
-          {/* Route de fallback */}
           <Route path="*" element={<Navigate to="dashboard" replace />} />
         </Routes>
       </main>

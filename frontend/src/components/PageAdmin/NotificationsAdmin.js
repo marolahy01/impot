@@ -9,17 +9,10 @@ import {
   FaSms, 
   FaMobileAlt,
   FaSearch,
-  FaFilter,
-  FaCalendarAlt,
   FaClock,
   FaExclamationTriangle,
-  FaBullhorn,
   FaEye,
   FaRedo,
-  FaTrash,
-  FaEdit,
-  FaSave,
-  FaTimes,
   FaCheck,
   FaSpinner
 } from 'react-icons/fa';

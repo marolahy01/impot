@@ -4,7 +4,7 @@ import { FaHome, FaFileAlt, FaMoneyBillWave, FaHistory, FaBell, FaQuestionCircle
 import { motion } from 'framer-motion';
 import './Topbar.css';
 
-function Topbar() {
+function Topbar({ setLanguage, language }) {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(true);
@@ -39,7 +39,7 @@ function Topbar() {
     <nav className={`topbar ${isScrolled ? 'scrolled' : ''}`}>
       <div className="topbar-container">
         <motion.div
-          whileHover={{ scale: 1.1, textShadow: '0 0 10px var(--primary-green)' }}
+          whileHover={{ scale: 1.1, textShadow: '0 0 10px var(--primary-teal)' }}
           className="logo"
         >
           <Link to="dashboard" className="menu-link">
@@ -58,7 +58,6 @@ function Topbar() {
           <Link to="history" className="menu-link">
             <FaHistory /> Historique
           </Link>
-
           <Link to="notifications" className="menu-link" onClick={clearNotification}>
             <FaBell /> Notifications
             {notifications > 0 && <span className="badge">{notifications}</span>}
@@ -73,7 +72,6 @@ function Topbar() {
             <FaSearch className="search-icon" />
           </div>
           <span className="date-time">{currentDateTime}</span>
-          
           <motion.button
             whileHover={{ scale: 1.05 }}
             className="logout-button logout-desktop"
