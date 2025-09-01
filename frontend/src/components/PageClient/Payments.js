@@ -39,24 +39,44 @@ function Payments() {
   useEffect(() => {
     const fetchUserDataAndPayments = async () => {
       const token = localStorage.getItem('token');
-      const userData = JSON.parse(localStorage.getItem('user_data'));
-      if (!token || !userData) {
+      const storedUserData = localStorage.getItem('user_data');
+      
+      if (!token || !storedUserData) {
         setError('Utilisateur non authentifié');
         return;
       }
 
-      const userId = userData.userId || userData.id; // Adjust based on actual user data structure
-      const baseUrl = process.env.REACT_APP_API_URL || 'http://localhost:8080';
-
       try {
+        const parsedUserData = JSON.parse(storedUserData);
+        console.log('Parsed user data:', parsedUserData);
+        
+        // Extraire l'ID utilisateur de manière plus robuste
+        let userId = null;
+        if (parsedUserData.userId) {
+          userId = parsedUserData.userId;
+        } else if (parsedUserData.id) {
+          userId = parsedUserData.id;
+        } else if (parsedUserData.data && parsedUserData.data.id) {
+          userId = parsedUserData.data.id;
+        }
+
+        if (!userId) {
+          setError('ID utilisateur non trouvé dans les données stockées');
+          return;
+        }
+
+        console.log('Using userId:', userId);
+        const baseUrl = process.env.REACT_APP_API_URL || 'http://localhost:8080';
+
         // Fetch user data
         const userResponse = await axios.get(`${baseUrl}/api/users/${userId}`, {
           headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
         });
+        
         if (userResponse.data.success) {
           setUserData({
             id: userResponse.data.data.id,
-            balance: userResponse.data.data.balance
+            balance: userResponse.data.data.balance || 0
           });
         } else {
           throw new Error(userResponse.data.message || 'Erreur lors de la récupération des données utilisateur');
@@ -66,16 +86,19 @@ function Payments() {
         const paymentsResponse = await axios.get(`${baseUrl}/api/payments/user/${userId}`, {
           headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
         });
+        
         if (paymentsResponse.data.success) {
-          const payments = paymentsResponse.data.data;
+          const payments = paymentsResponse.data.data || [];
+          
           setPendingPayments(payments.filter(p => p.status === 'en_attente').map(p => ({
             id: p.id,
             type: p.typeImpot,
             amount: p.paymentAmount,
             dueDate: p.declaration?.dueDate || 'N/A',
-            urgent: new Date(p.declaration?.dueDate) < new Date(),
+            urgent: p.declaration?.dueDate ? new Date(p.declaration.dueDate) < new Date() : false,
             declarationId: p.declaration?.id
           })));
+          
           setPaymentHistory(payments.map(p => ({
             id: p.id,
             type: p.typeImpot,
@@ -88,7 +111,8 @@ function Payments() {
           throw new Error(paymentsResponse.data.message || 'Erreur lors de la récupération des paiements');
         }
       } catch (err) {
-        setError(err.response?.data?.message || 'Erreur lors de la récupération des données');
+        console.error('Error fetching data:', err);
+        setError(err.response?.data?.message || err.message || 'Erreur lors de la récupération des données');
       }
     };
 
@@ -98,6 +122,7 @@ function Payments() {
   const handlePayment = (payment) => {
     setSelectedPayment(payment);
     setPaymentMethod(null);
+    setError(null);
   };
 
   const processPayment = async () => {
@@ -110,37 +135,77 @@ function Payments() {
     setError(null);
 
     const token = localStorage.getItem('token');
-    const userData = JSON.parse(localStorage.getItem('user_data'));
-    const userId = userData.userId || userData.id;
-    const baseUrl = process.env.REACT_APP_API_URL || 'http://localhost:8080';
+    const storedUserData = localStorage.getItem('user_data');
+    
+    if (!token || !storedUserData) {
+      setError('Session expirée, veuillez vous reconnecter');
+      setIsLoading(false);
+      return;
+    }
 
     try {
+      const parsedUserData = JSON.parse(storedUserData);
+      let userId = null;
+      
+      if (parsedUserData.userId) {
+        userId = parsedUserData.userId;
+      } else if (parsedUserData.id) {
+        userId = parsedUserData.id;
+      } else if (parsedUserData.data && parsedUserData.data.id) {
+        userId = parsedUserData.data.id;
+      }
+
+      if (!userId) {
+        setError('ID utilisateur non trouvé');
+        setIsLoading(false);
+        return;
+      }
+
+      const baseUrl = process.env.REACT_APP_API_URL || 'http://localhost:8080';
+
+      const paymentData = {
+        userId: parseInt(userId),
+        declarationId: selectedPayment.declarationId ? parseInt(selectedPayment.declarationId) : null,
+        typeImpot: selectedPayment.type,
+        amount: parseFloat(selectedPayment.amount),
+        method: paymentMethod
+      };
+
+      console.log('Sending payment data:', paymentData);
+
       const response = await axios.post(
         `${baseUrl}/api/payments`,
+        paymentData,
         {
-          userId: userId,
-          declarationId: selectedPayment.declarationId,
-          typeImpot: selectedPayment.type,
-          amount: selectedPayment.amount,
-          method: paymentMethod
-        },
-        {
-          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+          headers: { 
+            Authorization: `Bearer ${token}`, 
+            'Content-Type': 'application/json' 
+          }
         }
       );
 
       if (response.data.success) {
         const newPayment = response.data.data;
-        setUserData(prev => ({ ...prev, balance: prev.balance - selectedPayment.amount }));
+        
+        // Mettre à jour le solde local
+        setUserData(prev => ({ 
+          ...prev, 
+          balance: Math.max(0, prev.balance - selectedPayment.amount)
+        }));
+        
+        // Supprimer le paiement des paiements en attente
         setPendingPayments(prev => prev.filter(p => p.id !== selectedPayment.id));
-        setPaymentHistory(prev => [...prev, {
+        
+        // Ajouter à l'historique
+        setPaymentHistory(prev => [{
           id: newPayment.id,
           type: newPayment.typeImpot,
           amount: newPayment.paymentAmount,
           date: newPayment.dateCreation,
           status: newPayment.status,
           method: newPayment.methodePaiement
-        }]);
+        }, ...prev]);
+        
         setSelectedPayment(null);
         setPaymentMethod(null);
         alert(`Paiement de ${formatAmount(selectedPayment.amount)} effectué avec succès !`);
@@ -148,7 +213,8 @@ function Payments() {
         throw new Error(response.data.message || 'Erreur lors du traitement du paiement');
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Erreur lors du traitement du paiement');
+      console.error('Payment error:', err);
+      setError(err.response?.data?.message || err.message || 'Erreur lors du traitement du paiement');
     } finally {
       setIsLoading(false);
     }
@@ -189,15 +255,19 @@ function Payments() {
           <div className="payments-summary">
             <div className="summary-item">
               <FaWallet className="summary-icon" />
-              <span className="summary-label">Solde disponible</span>
-              <span className="summary-value">{formatAmount(userData.balance)}</span>
+              <div className="summary-content">
+                <span className="summary-label">Solde disponible</span>
+                <span className="summary-value">{formatAmount(userData.balance)}</span>
+              </div>
             </div>
             <div className="summary-item">
               <FaExclamationTriangle className="summary-icon" />
-              <span className="summary-label">Total à payer</span>
-              <span className="summary-value">
-                {formatAmount(pendingPayments.reduce((sum, p) => sum + p.amount, 0))}
-              </span>
+              <div className="summary-content">
+                <span className="summary-label">Total à payer</span>
+                <span className="summary-value">
+                  {formatAmount(pendingPayments.reduce((sum, p) => sum + p.amount, 0))}
+                </span>
+              </div>
             </div>
           </div>
         </motion.div>
@@ -232,26 +302,31 @@ function Payments() {
                   {pendingPayments.map(payment => (
                     <motion.div 
                       key={payment.id}
-                      className="payment-item"
+                      className={`payment-item ${payment.urgent ? 'urgent' : ''}`}
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1 }}
                       transition={{ duration: 0.3 }}
                     >
                       <div className="payment-info">
-                        <span className="payment-type">{payment.type}</span>
-                        <span className="payment-amount">{formatAmount(payment.amount)}</span>
-                        <span className="payment-date">{payment.dueDate}</span>
-                        {payment.urgent && (
-                          <span className="urgent-badge">
-                            <FaExclamationTriangle /> Urgent
-                          </span>
-                        )}
+                        <div className="payment-details">
+                          <span className="payment-type">{payment.type}</span>
+                          <span className="payment-date">Échéance: {payment.dueDate}</span>
+                          {payment.urgent && (
+                            <span className="urgent-badge">
+                              <FaExclamationTriangle /> Urgent
+                            </span>
+                          )}
+                        </div>
+                        <div className="payment-amount-container">
+                          <span className="payment-amount">{formatAmount(payment.amount)}</span>
+                        </div>
                       </div>
                       <button 
                         className="pay-btn"
                         onClick={() => handlePayment(payment)}
+                        disabled={userData.balance < payment.amount}
                       >
-                        Payer
+                        {userData.balance < payment.amount ? 'Solde insuffisant' : 'Payer'}
                       </button>
                     </motion.div>
                   ))}
@@ -273,18 +348,27 @@ function Payments() {
                   {paymentHistory.map(payment => (
                     <motion.div 
                       key={payment.id}
-                      className="payment-item"
+                      className="payment-item history-item"
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1 }}
                       transition={{ duration: 0.3 }}
                     >
                       <div className="payment-info">
-                        <span className="payment-type">{payment.type}</span>
-                        <span className="payment-amount">{formatAmount(payment.amount)}</span>
-                        <span className="payment-date">{payment.date}</span>
-                        <span className="payment-status">
-                          {getStatusBadge(payment.status)}
-                        </span>
+                        <div className="payment-details">
+                          <span className="payment-type">{payment.type}</span>
+                          <span className="payment-date">
+                            {payment.date ? new Date(payment.date).toLocaleDateString('fr-FR') : 'N/A'}
+                          </span>
+                          {payment.method && (
+                            <span className="payment-method">Méthode: {payment.method}</span>
+                          )}
+                        </div>
+                        <div className="payment-amount-container">
+                          <span className="payment-amount">{formatAmount(payment.amount)}</span>
+                          <div className="payment-status">
+                            {getStatusBadge(payment.status)}
+                          </div>
+                        </div>
                       </div>
                     </motion.div>
                   ))}
@@ -297,18 +381,26 @@ function Payments() {
         <AnimatePresence>
           {selectedPayment && (
             <motion.div
-              className="modal"
+              className="modal-overlay"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.3 }}
+              onClick={(e) => {
+                if (e.target === e.currentTarget) {
+                  setSelectedPayment(null);
+                  setPaymentMethod(null);
+                  setError(null);
+                }
+              }}
             >
               <motion.div 
-                className="modal-content-wrapper"
-                initial={{ scale: 0.8 }}
-                animate={{ scale: 1 }}
-                exit={{ scale: 0.8 }}
+                className="modal-content"
+                initial={{ scale: 0.8, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.8, opacity: 0 }}
                 transition={{ duration: 0.3 }}
+                onClick={(e) => e.stopPropagation()}
               >
                 <div className="modal-header">
                   <h3>Payer {formatAmount(selectedPayment.amount)} pour {selectedPayment.type}</h3>
@@ -317,13 +409,14 @@ function Payments() {
                     onClick={() => {
                       setSelectedPayment(null);
                       setPaymentMethod(null);
+                      setError(null);
                     }}
                   >
                     <FaTimes />
                   </button>
                 </div>
 
-                <div className="modal-content">
+                <div className="modal-body">
                   <div className="payment-details-modal">
                     <div className="detail-row">
                       <span>Type d'impôt</span>
@@ -366,17 +459,20 @@ function Payments() {
                       transition={{ duration: 0.3 }}
                     >
                       {paymentMethod.includes('Money') && (
-                        <div className="bank-info">
+                        <div className="mobile-money-info">
                           <p>Effectuez votre paiement via {paymentMethod} :</p>
-                          <div className="bank-details">
-                            <div className="bank-row">
+                          <div className="mobile-money-details">
+                            <div className="detail-item">
                               <strong>Numéro:</strong> {MOBILE_MONEY_NUMBERS[paymentMethod]}
                             </div>
-                            <div className="bank-row">
+                            <div className="detail-item">
                               <strong>Référence:</strong> TAX-{selectedPayment.id}-2024
                             </div>
+                            <div className="detail-item">
+                              <strong>Montant:</strong> {formatAmount(selectedPayment.amount)}
+                            </div>
                           </div>
-                          <p className="note">
+                          <p className="instruction-note">
                             Veuillez utiliser la référence indiquée pour faciliter le suivi du paiement.
                           </p>
                         </div>
@@ -425,6 +521,7 @@ function Payments() {
                     onClick={() => {
                       setSelectedPayment(null);
                       setPaymentMethod(null);
+                      setError(null);
                     }}
                   >
                     Annuler
@@ -432,9 +529,11 @@ function Payments() {
                   <button 
                     className="confirm-btn"
                     onClick={processPayment}
-                    disabled={isLoading || !paymentMethod}
+                    disabled={isLoading || !paymentMethod || userData.balance < selectedPayment.amount}
                   >
-                    {isLoading ? 'Traitement...' : 'Confirmer le paiement'}
+                    {isLoading ? 'Traitement...' : 
+                     userData.balance < selectedPayment.amount ? 'Solde insuffisant' : 
+                     'Confirmer le paiement'}
                   </button>
                 </div>
               </motion.div>

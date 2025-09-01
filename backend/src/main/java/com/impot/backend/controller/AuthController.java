@@ -12,6 +12,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashMap;
+import java.util.Map;
+
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
@@ -58,8 +61,18 @@ public class AuthController {
         try {
             authService.verifyRecaptcha(request.getRecaptchaToken());
             LoginResponse loginResponse = authService.loginUser(request.getIdentifier(), request.getPassword(), false);
-            logger.info("User login successful: {}", request.getIdentifier());
-            return ResponseEntity.ok(new ResponseData("Connexion réussie", true, loginResponse));
+            logger.info("User login successful: {}, userId: {}", request.getIdentifier(), loginResponse.getUserId());
+            
+            // Créer une réponse avec toutes les données nécessaires
+            Map<String, Object> responseData = new HashMap<>();
+            responseData.put("token", loginResponse.getToken());
+            responseData.put("userType", loginResponse.getUserType());
+            responseData.put("isVerified", loginResponse.getIsVerified());
+            responseData.put("userId", loginResponse.getUserId());
+            responseData.put("id", loginResponse.getId());
+            responseData.put("userData", loginResponse.getUserData());
+            
+            return ResponseEntity.ok(new ResponseData("Connexion réussie", true, responseData));
         } catch (Exception e) {
             logger.error("Login failed for identifier: {}, error: {}", request.getIdentifier(), e.getMessage());
             return ResponseEntity.badRequest().body(new Response(e.getMessage(), false));
@@ -72,8 +85,18 @@ public class AuthController {
         try {
             authService.verifyRecaptcha(request.getRecaptchaToken());
             LoginResponse loginResponse = authService.loginUser(request.getIdentifier(), request.getPassword(), true);
-            logger.info("Admin login successful: {}", request.getIdentifier());
-            return ResponseEntity.ok(new ResponseData("Connexion admin réussie", true, loginResponse));
+            logger.info("Admin login successful: {}, userId: {}", request.getIdentifier(), loginResponse.getUserId());
+            
+            // Créer une réponse avec toutes les données nécessaires
+            Map<String, Object> responseData = new HashMap<>();
+            responseData.put("token", loginResponse.getToken());
+            responseData.put("userType", loginResponse.getUserType());
+            responseData.put("isVerified", loginResponse.getIsVerified());
+            responseData.put("userId", loginResponse.getUserId());
+            responseData.put("id", loginResponse.getId());
+            responseData.put("userData", loginResponse.getUserData());
+            
+            return ResponseEntity.ok(new ResponseData("Connexion admin réussie", true, responseData));
         } catch (Exception e) {
             logger.error("Admin login failed for identifier: {}, error: {}", request.getIdentifier(), e.getMessage());
             return ResponseEntity.badRequest().body(new Response(e.getMessage(), false));
@@ -116,8 +139,30 @@ public class AuthController {
             }
             String token = authHeader.substring(7);
             User user = authService.validateToken(token, false);
-            logger.info("Client token validated for user: {}, is_verified: {}", user.getEmail(), user.isVerified());
-            return ResponseEntity.ok(new ResponseData("Token valide", true, new LoginResponse(token, user.isVerified(), "client")));
+            logger.info("Client token validated for user: {}, is_verified: {}, userId: {}", 
+                       user.getEmail(), user.isVerified(), user.getId());
+            
+            // Créer une réponse avec toutes les données nécessaires
+            Map<String, Object> responseData = new HashMap<>();
+            responseData.put("token", token);
+            responseData.put("userType", "client");
+            responseData.put("isVerified", user.isVerified());
+            responseData.put("userId", user.getId());
+            responseData.put("id", user.getId());
+            
+            Map<String, Object> userData = new HashMap<>();
+            userData.put("id", user.getId());
+            userData.put("userId", user.getId());
+            userData.put("nom", user.getNom());
+            userData.put("prenoms", user.getPrenoms());
+            userData.put("email", user.getEmail());
+            userData.put("nif", user.getNif());
+            userData.put("balance", user.getBalance());
+            userData.put("isAdmin", user.isAdmin());
+            userData.put("isVerified", user.isVerified());
+            responseData.put("userData", userData);
+            
+            return ResponseEntity.ok(new ResponseData("Token valide", true, responseData));
         } catch (Exception e) {
             logger.error("Client token validation failed: {}", e.getMessage());
             return ResponseEntity.status(401).body(new Response(e.getMessage(), false));
@@ -133,8 +178,30 @@ public class AuthController {
             }
             String token = authHeader.substring(7);
             User user = authService.validateToken(token, true);
-            logger.info("Admin token validated for user: {}, is_verified: {}", user.getEmail(), user.isVerified());
-            return ResponseEntity.ok(new ResponseData("Token admin valide", true, new LoginResponse(token, user.isVerified(), "admin")));
+            logger.info("Admin token validated for user: {}, is_verified: {}, userId: {}", 
+                       user.getEmail(), user.isVerified(), user.getId());
+            
+            // Créer une réponse avec toutes les données nécessaires
+            Map<String, Object> responseData = new HashMap<>();
+            responseData.put("token", token);
+            responseData.put("userType", "admin");
+            responseData.put("isVerified", user.isVerified());
+            responseData.put("userId", user.getId());
+            responseData.put("id", user.getId());
+            
+            Map<String, Object> userData = new HashMap<>();
+            userData.put("id", user.getId());
+            userData.put("userId", user.getId());
+            userData.put("nom", user.getNom());
+            userData.put("prenoms", user.getPrenoms());
+            userData.put("email", user.getEmail());
+            userData.put("nif", user.getNif());
+            userData.put("balance", user.getBalance());
+            userData.put("isAdmin", user.isAdmin());
+            userData.put("isVerified", user.isVerified());
+            responseData.put("userData", userData);
+            
+            return ResponseEntity.ok(new ResponseData("Token admin valide", true, responseData));
         } catch (Exception e) {
             logger.error("Admin token validation failed: {}", e.getMessage());
             return ResponseEntity.status(401).body(new Response(e.getMessage(), false));
