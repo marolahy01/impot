@@ -27,6 +27,12 @@ public class PaymentController {
                                            @RequestHeader(value = "Authorization", required = false) String authHeader) {
         logger.info("Received payment creation request: {}", request);
         try {
+            if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+                throw new IllegalArgumentException("Token manquant ou invalide");
+            }
+            if (!isValidPaymentMethod(request.getMethod())) {
+                throw new IllegalArgumentException("Méthode de paiement invalide. Utilisez : Airtel Money, MVola, Orange Money, PayPal, ou BankCard");
+            }
             Payment payment = paymentService.createPayment(
                     request.getUserId(),
                     request.getDeclarationId(),
@@ -83,6 +89,20 @@ public class PaymentController {
         }
     }
 
+    @GetMapping("/admin/stats")
+    public ResponseEntity<?> getPaymentStats(@RequestHeader("Authorization") String authHeader) {
+        logger.info("Received payment stats request");
+        try {
+            if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+                throw new IllegalArgumentException("Token manquant ou invalide");
+            }
+            return ResponseEntity.ok(new Response("Statistiques récupérées", true, paymentService.getPaymentStats()));
+        } catch (Exception e) {
+            logger.error("Failed to retrieve payment stats: {}", e.getMessage());
+            return ResponseEntity.badRequest().body(new Response(e.getMessage(), false));
+        }
+    }
+
     // DTOs internes
     @Data
     static class PaymentRequest {
@@ -91,6 +111,11 @@ public class PaymentController {
         private String typeImpot;
         private Double amount;
         private String method;
+
+        public boolean isValidPaymentMethod(String method) {
+            return "Airtel Money".equals(method) || "MVola".equals(method) || "Orange Money".equals(method) ||
+                   "PayPal".equals(method) || "BankCard".equals(method);
+        }
     }
 
     @Data
@@ -123,5 +148,9 @@ public class PaymentController {
             this.success = success;
             this.data = data;
         }
+    }
+
+    private boolean isValidPaymentMethod(String method) {
+        return new PaymentRequest().isValidPaymentMethod(method);
     }
 }

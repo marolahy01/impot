@@ -10,8 +10,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class PaymentService {
@@ -65,6 +68,12 @@ public class PaymentService {
 
         if (status.equals("confirme")) {
             payment.setDateValidation(LocalDateTime.now());
+            Declaration declaration = payment.getDeclaration();
+            if (declaration != null) {
+                declaration.setStatus("payee");
+                declaration.setUpdatedAt(LocalDateTime.now());
+                declarationRepository.save(declaration);
+            }
         } else if (status.equals("rejetee")) {
             User user = payment.getUser();
             user.setBalance(user.getBalance() + payment.getPaymentAmount());
@@ -81,7 +90,7 @@ public class PaymentService {
     }
 
     public List<Payment> getPaymentsByStatus(String status) {
-        return paymentRepository.findByStatus(status);
+        return status.equals("all") ? paymentRepository.findAll() : paymentRepository.findByStatus(status);
     }
 
     @Transactional
@@ -98,5 +107,33 @@ public class PaymentService {
         }
 
         return userRepository.save(user);
+    }
+
+    public Map<String, Object> getPaymentStats() {
+        Map<String, Object> stats = new HashMap<>();
+        List<Payment> allPayments = paymentRepository.findAll();
+
+        long confirmedCount = allPayments.stream().filter(p -> "confirme".equals(p.getStatus())).count();
+        long pendingCount = allPayments.stream().filter(p -> "en_attente".equals(p.getStatus())).count();
+        long failedCount = allPayments.stream().filter(p -> "rejetee".equals(p.getStatus())).count();
+        double totalAmount = allPayments.stream().mapToDouble(Payment::getPaymentAmount).sum();
+        double confirmedAmount = allPayments.stream().filter(p -> "confirme".equals(p.getStatus())).mapToDouble(Payment::getPaymentAmount).sum();
+        double pendingAmount = allPayments.stream().filter(p -> "en_attente".equals(p.getStatus())).mapToDouble(Payment::getPaymentAmount).sum();
+
+        stats.put("confirmed", confirmedCount);
+        stats.put("pending", pendingCount);
+        stats.put("failed", failedCount);
+        stats.put("totalAmount", totalAmount);
+        stats.put("confirmedAmount", confirmedAmount);
+        stats.put("pendingAmount", pendingAmount);
+
+        // Payment method distribution
+        Map<String, Long> methodCount = allPayments.stream()
+                .collect(Collectors.groupingBy(Payment::getMethodePaiement, Collectors.counting()));
+        stats.put("paymentMethodStats", methodCount.entrySet().stream()
+                .map(e -> Map.of("name", e.getKey(), "value", e.getValue()))
+                .collect(Collectors.toList()));
+
+        return stats;
     }
 }

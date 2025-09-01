@@ -40,8 +40,8 @@ public class DeclarationService {
         declaration.setDateSoumission(LocalDate.now());
         declaration.setStatus("en_attente");
         declaration.setAgent("System");
-        declaration.setIncomes(objectMapper.writeValueAsString(request.getIncomes()));
-        declaration.setDeductions(objectMapper.writeValueAsString(request.getDeductions()));
+        declaration.setIncomes(request.getIncomes() != null ? objectMapper.writeValueAsString(request.getIncomes()) : "{}");
+        declaration.setDeductions(request.getDeductions() != null ? objectMapper.writeValueAsString(request.getDeductions()) : "{}");
         declaration.setDescription(request.getDescription());
         declaration.setCreatedAt(LocalDateTime.now());
         declaration.setUpdatedAt(LocalDateTime.now());
@@ -65,8 +65,8 @@ public class DeclarationService {
         declaration.setDateSoumission(LocalDate.now());
         declaration.setStatus("brouillon");
         declaration.setAgent("System");
-        declaration.setIncomes(objectMapper.writeValueAsString(request.getIncomes()));
-        declaration.setDeductions(objectMapper.writeValueAsString(request.getDeductions()));
+        declaration.setIncomes(request.getIncomes() != null ? objectMapper.writeValueAsString(request.getIncomes()) : "{}");
+        declaration.setDeductions(request.getDeductions() != null ? objectMapper.writeValueAsString(request.getDeductions()) : "{}");
         declaration.setDescription(request.getDescription());
         declaration.setCreatedAt(LocalDateTime.now());
         declaration.setUpdatedAt(LocalDateTime.now());
@@ -148,12 +148,12 @@ public class DeclarationService {
     }
 
     private double calculateTax(DeclarationRequest request) {
-        double totalIncome = request.getIncomes().stream()
+        double totalIncome = request.getIncomes() != null ? request.getIncomes().stream()
                 .mapToDouble(item -> item.getAmount() != null ? item.getAmount() : 0.0)
-                .sum();
-        double totalDeductions = request.getDeductions().stream()
+                .sum() : 0.0;
+        double totalDeductions = request.getDeductions() != null ? request.getDeductions().stream()
                 .mapToDouble(item -> item.getAmount() != null ? item.getAmount() : 0.0)
-                .sum();
+                .sum() : 0.0;
         double taxableIncome = Math.max(0, totalIncome - totalDeductions);
 
         if (taxableIncome > 50000) {

@@ -1,6 +1,8 @@
 package com.impot.backend.model;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -36,9 +38,11 @@ public class Declaration {
     @Column(name = "agent")
     private String agent;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "incomes", columnDefinition = "jsonb")
     private String incomes;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "deductions", columnDefinition = "jsonb")
     private String deductions;
 
