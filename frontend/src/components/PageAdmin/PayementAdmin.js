@@ -14,11 +14,6 @@ import {
   FaFilePdf,
   FaFileExcel,
   FaChartPie,
-  FaWallet,
-  FaPlus,
-  FaMinus,
-  FaUser,
-  FaHistory
 } from 'react-icons/fa';
 import {
   PieChart,
@@ -31,9 +26,7 @@ import {
   CartesianGrid,
   Tooltip,
   Legend,
-  ResponsiveContainer,
-  BarChart,
-  Bar
+  ResponsiveContainer
 } from 'recharts';
 import './PayementAdmin.css';
 
@@ -47,35 +40,17 @@ const PayementAdmin = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(10);
 
-  // Balance Management States
-  const [selectedUser, setSelectedUser] = useState(null);
-  const [balanceAmount, setBalanceAmount] = useState('');
-  const [balanceType, setBalanceType] = useState('credit');
-  const [balanceReason, setBalanceReason] = useState('');
-  const [users, setUsers] = useState([]);
-  const [balanceHistory, setBalanceHistory] = useState([]);
-  const [showBalanceModal, setShowBalanceModal] = useState(false);
-
   const [stats, setStats] = useState({
     confirmed: 0,
     pending: 0,
     failed: 0,
     totalAmount: 0,
     confirmedAmount: 0,
-    pendingAmount: 0,
-    totalBalance: 0,
-    activeUsers: 0
+    pendingAmount: 0
   });
 
   const [paymentMethodStats, setPaymentMethodStats] = useState([]);
   const [monthlyTrends, setMonthlyTrends] = useState([]);
-
-  // Mobile Money Constants
-  const MOBILE_MONEY_NUMBERS = {
-    'Airtel Money': '0330214962',
-    'MVola': '0340214962',
-    'Orange Money': '0320214962'
-  };
 
   const loadPaiements = useCallback(() => {
     const mockPaiements = [
@@ -90,8 +65,7 @@ const PayementAdmin = () => {
         dateCreation: '2024-08-15 14:30',
         dateValidation: '2024-08-15 14:32',
         status: 'confirme',
-        declarationId: 'DEC-2024-001',
-        userId: 1
+        declarationId: 'DEC-2024-001'
       },
       {
         id: 'PAY-2024-002',
@@ -104,8 +78,7 @@ const PayementAdmin = () => {
         dateCreation: '2024-08-12 09:15',
         dateValidation: null,
         status: 'en_attente',
-        declarationId: 'DEC-2024-002',
-        userId: 2
+        declarationId: 'DEC-2024-002'
       },
       {
         id: 'PAY-2024-003',
@@ -118,8 +91,7 @@ const PayementAdmin = () => {
         dateCreation: '2024-08-18 16:45',
         dateValidation: '2024-08-18 16:47',
         status: 'confirme',
-        declarationId: 'DEC-2024-003',
-        userId: 3
+        declarationId: 'DEC-2024-003'
       },
       {
         id: 'PAY-2024-004',
@@ -133,8 +105,7 @@ const PayementAdmin = () => {
         dateValidation: null,
         status: 'echec',
         raisonEchec: 'Solde insuffisant',
-        declarationId: 'DEC-2024-004',
-        userId: 4
+        declarationId: 'DEC-2024-004'
       },
       {
         id: 'PAY-2024-005',
@@ -142,48 +113,42 @@ const PayementAdmin = () => {
         nif: 'NIF789012345',
         montant: 1200000,
         typeImpot: 'IR',
-        methodePaiement: 'PayPal',
-        reference: 'PP240814001',
+        methodePaiement: 'Espèces',
+        reference: 'ESP240814001',
         dateCreation: '2024-08-14 10:30',
         dateValidation: '2024-08-14 10:35',
         status: 'confirme',
-        declarationId: 'DEC-2024-005',
-        userId: 5
+        declarationId: 'DEC-2024-005'
+      },
+      {
+        id: 'PAY-2024-006',
+        contribuable: 'COMPANY XYZ',
+        nif: 'NIF111222333',
+        montant: 3500000,
+        typeImpot: 'TVA',
+        methodePaiement: 'Orange Money',
+        reference: 'OM240816001',
+        dateCreation: '2024-08-16 13:15',
+        dateValidation: null,
+        status: 'en_attente',
+        declarationId: 'DEC-2024-006'
       }
     ];
 
-    const mockUsers = [
-      { id: 1, name: 'RAKOTO Jean', nif: 'NIF001234567', balance: 5000000, email: 'rakoto@email.com' },
-      { id: 2, name: 'SARL FIHAVANANA', nif: 'NIF987654321', balance: 25000000, email: 'fihavanana@email.com' },
-      { id: 3, name: 'RABE Marie', nif: 'NIF456789012', balance: 3200000, email: 'rabe@email.com' },
-      { id: 4, name: 'ETS MALAGASY', nif: 'NIF123456789', balance: 800000, email: 'malagasy@email.com' },
-      { id: 5, name: 'ANDRIANA Paul', nif: 'NIF789012345', balance: 7500000, email: 'andriana@email.com' }
-    ];
-
-    const mockBalanceHistory = [
-      { id: 1, userId: 1, userName: 'RAKOTO Jean', type: 'credit', amount: 2000000, reason: 'Crédit initial', date: '2024-08-01 10:00', adminUser: 'Admin' },
-      { id: 2, userId: 2, userName: 'SARL FIHAVANANA', type: 'credit', amount: 10000000, reason: 'Recharge compte', date: '2024-08-02 14:30', adminUser: 'Admin' },
-      { id: 3, userId: 1, userName: 'RAKOTO Jean', type: 'debit', amount: 500000, reason: 'Correction solde', date: '2024-08-10 16:15', adminUser: 'Admin' }
-    ];
-
     setPaiements(mockPaiements);
-    setUsers(mockUsers);
-    setBalanceHistory(mockBalanceHistory);
-    calculateStats(mockPaiements, mockUsers);
+    calculateStats(mockPaiements);
     generatePaymentMethodStats(mockPaiements);
     generateMonthlyTrends(mockPaiements);
   }, []);
 
-  const calculateStats = (paymentsData, usersData) => {
+  const calculateStats = (data) => {
     const stats = {
-      confirmed: paymentsData.filter(p => p.status === 'confirme').length,
-      pending: paymentsData.filter(p => p.status === 'en_attente').length,
-      failed: paymentsData.filter(p => p.status === 'echec').length,
-      totalAmount: paymentsData.reduce((sum, p) => sum + p.montant, 0),
-      confirmedAmount: paymentsData.filter(p => p.status === 'confirme').reduce((sum, p) => sum + p.montant, 0),
-      pendingAmount: paymentsData.filter(p => p.status === 'en_attente').reduce((sum, p) => sum + p.montant, 0),
-      totalBalance: usersData.reduce((sum, u) => sum + u.balance, 0),
-      activeUsers: usersData.length
+      confirmed: data.filter(p => p.status === 'confirme').length,
+      pending: data.filter(p => p.status === 'en_attente').length,
+      failed: data.filter(p => p.status === 'echec').length,
+      totalAmount: data.reduce((sum, p) => sum + p.montant, 0),
+      confirmedAmount: data.filter(p => p.status === 'confirme').reduce((sum, p) => sum + p.montant, 0),
+      pendingAmount: data.filter(p => p.status === 'en_attente').reduce((sum, p) => sum + p.montant, 0)
     };
     setStats(stats);
   };
@@ -203,8 +168,8 @@ const PayementAdmin = () => {
     const totalAmount = Object.values(methodAmounts).reduce((sum, amount) => sum + amount, 0);
 
     const methodStats = Object.keys(methodCounts).map(method => {
-      const percentage = total > 0 ? ((methodCounts[method] / total) * 100).toFixed(1) : 0;
-      const amountPercentage = totalAmount > 0 ? ((methodAmounts[method] / totalAmount) * 100).toFixed(1) : 0;
+      const percentage = ((methodCounts[method] / total) * 100).toFixed(1);
+      const amountPercentage = ((methodAmounts[method] / totalAmount) * 100).toFixed(1);
       
       return {
         name: method,
@@ -242,8 +207,7 @@ const PayementAdmin = () => {
       'MVola': '#e74c3c',
       'Airtel Money': '#f39c12',
       'Virement bancaire': '#3498db',
-      'PayPal': '#0070ba',
-      'Carte bancaire': '#2ecc71'
+      'Espèces': '#2ecc71'
     };
     return colors[method] || '#95a5a6';
   };
@@ -272,48 +236,7 @@ const PayementAdmin = () => {
 
     setFilteredPaiements(filtered);
     setCurrentPage(1);
-  }, [searchTerm, filterMethod, filterPeriod, paiements, activeTab]);
-
-  const handleBalanceUpdate = () => {
-    if (!selectedUser || !balanceAmount || !balanceReason) return;
-
-    const amount = parseFloat(balanceAmount);
-    const newBalance = balanceType === 'credit' 
-      ? selectedUser.balance + amount 
-      : selectedUser.balance - amount;
-
-    // Update user balance
-    const updatedUsers = users.map(user => 
-      user.id === selectedUser.id 
-        ? { ...user, balance: Math.max(0, newBalance) }
-        : user
-    );
-    setUsers(updatedUsers);
-
-    // Add to balance history
-    const newHistoryEntry = {
-      id: balanceHistory.length + 1,
-      userId: selectedUser.id,
-      userName: selectedUser.name,
-      type: balanceType,
-      amount: amount,
-      reason: balanceReason,
-      date: new Date().toLocaleString('fr-FR'),
-      adminUser: 'Admin'
-    };
-    setBalanceHistory([newHistoryEntry, ...balanceHistory]);
-
-    // Update stats
-    calculateStats(paiements, updatedUsers);
-
-    // Reset form
-    setSelectedUser(null);
-    setBalanceAmount('');
-    setBalanceReason('');
-    setShowBalanceModal(false);
-
-    alert(`Solde ${balanceType === 'credit' ? 'crédité' : 'débité'} avec succès!`);
-  };
+  }, [searchTerm, filterMethod, filterPeriod, paiements, activeTab, generatePaymentMethodStats]);
 
   useEffect(() => {
     loadPaiements();
@@ -359,8 +282,7 @@ const PayementAdmin = () => {
       'MVola': FaMobileAlt,
       'Airtel Money': FaMobileAlt,
       'Virement bancaire': FaUniversity,
-      'PayPal': FaCreditCard,
-      'Carte bancaire': FaCreditCard
+      'Espèces': FaMoneyBillWave
     };
     return icons[method] || FaCreditCard;
   };
@@ -380,15 +302,14 @@ const PayementAdmin = () => {
     { id: 'confirmed', label: 'Paiements confirmés', icon: FaCheckCircle, count: stats.confirmed },
     { id: 'pending', label: 'En attente', icon: FaClock, count: stats.pending },
     { id: 'failed', label: 'Paiements échoués', icon: FaTimes, count: stats.failed },
-    { id: 'methods', label: 'Moyens de paiement', icon: FaChartPie },
-    { id: 'balances', label: 'Gestion des soldes', icon: FaWallet }
+    { id: 'methods', label: 'Moyens de paiement', icon: FaChartPie }
   ];
 
   return (
     <div className="payement-admin">
       <div className="payement-header">
-        <h1>Administration des Paiements</h1>
-        <p>Gestion des paiements fiscaux et soldes clients - République de Madagascar</p>
+        <h1>Gestion des Paiements Fiscaux</h1>
+        <p>Suivi et contrôle des paiements - République de Madagascar</p>
       </div>
 
       <div className="stats-overview">
@@ -425,14 +346,14 @@ const PayementAdmin = () => {
           </div>
         </div>
 
-        <div className="stat-card balance">
+        <div className="stat-card total">
           <div className="stat-icon">
-            <FaWallet />
+            <FaCreditCard />
           </div>
           <div className="stat-content">
-            <h3>{stats.activeUsers}</h3>
-            <p>Clients actifs</p>
-            <span className="stat-amount">{formatAmount(stats.totalBalance)}</span>
+            <h3>{stats.confirmed + stats.pending + stats.failed}</h3>
+            <p>Total paiements</p>
+            <span className="stat-amount">{formatAmount(stats.totalAmount)}</span>
           </div>
         </div>
       </div>
@@ -481,8 +402,7 @@ const PayementAdmin = () => {
                     <option value="MVola">MVola</option>
                     <option value="Airtel Money">Airtel Money</option>
                     <option value="Virement bancaire">Virement bancaire</option>
-                    <option value="PayPal">PayPal</option>
-                    <option value="Carte bancaire">Carte bancaire</option>
+                    <option value="Espèces">Espèces</option>
                   </select>
 
                   <select
@@ -540,12 +460,7 @@ const PayementAdmin = () => {
                         <td className="method-cell">
                           <div className="method-info">
                             <MethodIcon className="method-icon" />
-                            <div className="method-details">
-                              <span className="method-name">{paiement.methodePaiement}</span>
-                              {MOBILE_MONEY_NUMBERS[paiement.methodePaiement] && (
-                                <span className="method-number">{MOBILE_MONEY_NUMBERS[paiement.methodePaiement]}</span>
-                              )}
-                            </div>
+                            {paiement.methodePaiement}
                           </div>
                         </td>
                         <td className="ref-transaction">{paiement.reference}</td>
@@ -634,12 +549,7 @@ const PayementAdmin = () => {
                             className="method-icon" 
                             style={{ color: method.color }} 
                           />
-                          <div className="method-info">
-                            <span className="method-name">{method.name}</span>
-                            {MOBILE_MONEY_NUMBERS[method.name] && (
-                              <span className="method-number">{MOBILE_MONEY_NUMBERS[method.name]}</span>
-                            )}
-                          </div>
+                          <span className="method-name">{method.name}</span>
                         </div>
                         <div className="method-details">
                           <div className="stat-item">
@@ -675,226 +585,6 @@ const PayementAdmin = () => {
                 </LineChart>
               </ResponsiveContainer>
             </div>
-          </div>
-        )}
-
-        {activeTab === 'balances' && (
-          <div className="balance-management-section">
-            <div className="balance-header">
-              <h3>Gestion des Soldes Clients</h3>
-              <button 
-                className="add-balance-btn"
-                onClick={() => setShowBalanceModal(true)}
-              >
-                <FaPlus /> Ajuster un solde
-              </button>
-            </div>
-
-            <div className="balance-overview">
-              <div className="balance-stats">
-                <div className="balance-stat-card">
-                  <FaUser className="stat-icon" />
-                  <div className="stat-info">
-                    <h4>{stats.activeUsers}</h4>
-                    <p>Clients actifs</p>
-                  </div>
-                </div>
-                <div className="balance-stat-card">
-                  <FaWallet className="stat-icon" />
-                  <div className="stat-info">
-                    <h4>{formatAmount(stats.totalBalance)}</h4>
-                    <p>Solde total</p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="users-balance-list">
-                <h4>Soldes des clients</h4>
-                <div className="balance-table">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Client</th>
-                        <th>NIF</th>
-                        <th>Email</th>
-                        <th>Solde actuel</th>
-                        <th>Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {users.map(user => (
-                        <tr key={user.id}>
-                          <td className="user-cell">
-                            <FaUser className="user-icon" />
-                            {user.name}
-                          </td>
-                          <td>{user.nif}</td>
-                          <td>{user.email}</td>
-                          <td className={`balance-cell ${user.balance < 1000000 ? 'low' : ''}`}>
-                            {formatAmount(user.balance)}
-                          </td>
-                          <td>
-                            <button 
-                              className="balance-action-btn"
-                              onClick={() => {
-                                setSelectedUser(user);
-                                setShowBalanceModal(true);
-                              }}
-                            >
-                              <FaEdit /> Ajuster
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <div className="balance-history">
-                <h4><FaHistory /> Historique des ajustements</h4>
-                <div className="history-list">
-                  {balanceHistory.map(entry => (
-                    <div key={entry.id} className={`history-item ${entry.type}`}>
-                      <div className="history-icon">
-                        {entry.type === 'credit' ? <FaPlus /> : <FaMinus />}
-                      </div>
-                      <div className="history-content">
-                        <div className="history-user">{entry.userName}</div>
-                        <div className="history-amount">
-                          {entry.type === 'credit' ? '+' : '-'}{formatAmount(entry.amount)}
-                        </div>
-                        <div className="history-reason">{entry.reason}</div>
-                        <div className="history-meta">
-                          Par {entry.adminUser} • {entry.date}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {showBalanceModal && (
-              <div className="modal-overlay">
-                <div className="balance-modal">
-                  <div className="modal-header">
-                    <h3>Ajuster le solde</h3>
-                    <button 
-                      className="close-btn"
-                      onClick={() => {
-                        setShowBalanceModal(false);
-                        setSelectedUser(null);
-                        setBalanceAmount('');
-                        setBalanceReason('');
-                      }}
-                    >
-                      <FaTimes />
-                    </button>
-                  </div>
-
-                  <div className="modal-body">
-                    <div className="form-group">
-                      <label>Sélectionner un client</label>
-                      <select 
-                        value={selectedUser?.id || ''}
-                        onChange={(e) => {
-                          const user = users.find(u => u.id === parseInt(e.target.value));
-                          setSelectedUser(user);
-                        }}
-                      >
-                        <option value="">-- Choisir un client --</option>
-                        {users.map(user => (
-                          <option key={user.id} value={user.id}>
-                            {user.name} ({user.nif}) - Solde: {formatAmount(user.balance)}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    {selectedUser && (
-                      <>
-                        <div className="current-balance">
-                          <strong>Solde actuel: {formatAmount(selectedUser.balance)}</strong>
-                        </div>
-
-                        <div className="form-group">
-                          <label>Type d'ajustement</label>
-                          <div className="balance-type-selector">
-                            <button
-                              className={`type-btn ${balanceType === 'credit' ? 'active' : ''}`}
-                              onClick={() => setBalanceType('credit')}
-                            >
-                              <FaPlus /> Crédit
-                            </button>
-                            <button
-                              className={`type-btn ${balanceType === 'debit' ? 'active' : ''}`}
-                              onClick={() => setBalanceType('debit')}
-                            >
-                              <FaMinus /> Débit
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="form-group">
-                          <label>Montant (Ar)</label>
-                          <input
-                            type="number"
-                            value={balanceAmount}
-                            onChange={(e) => setBalanceAmount(e.target.value)}
-                            placeholder="Montant à ajuster"
-                            min="1"
-                          />
-                        </div>
-
-                        <div className="form-group">
-                          <label>Motif de l'ajustement</label>
-                          <textarea
-                            value={balanceReason}
-                            onChange={(e) => setBalanceReason(e.target.value)}
-                            placeholder="Expliquez la raison de cet ajustement..."
-                            rows="3"
-                          />
-                        </div>
-
-                        {balanceAmount && (
-                          <div className="balance-preview">
-                            <strong>
-                              Nouveau solde: {formatAmount(
-                                balanceType === 'credit' 
-                                  ? selectedUser.balance + parseFloat(balanceAmount)
-                                  : Math.max(0, selectedUser.balance - parseFloat(balanceAmount))
-                              )}
-                            </strong>
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </div>
-
-                  <div className="modal-footer">
-                    <button 
-                      className="cancel-btn"
-                      onClick={() => {
-                        setShowBalanceModal(false);
-                        setSelectedUser(null);
-                        setBalanceAmount('');
-                        setBalanceReason('');
-                      }}
-                    >
-                      Annuler
-                    </button>
-                    <button 
-                      className="confirm-btn"
-                      onClick={handleBalanceUpdate}
-                      disabled={!selectedUser || !balanceAmount || !balanceReason}
-                    >
-                      Confirmer l'ajustement
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
           </div>
         )}
       </div>
