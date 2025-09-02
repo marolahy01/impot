@@ -34,7 +34,7 @@ const Rapport = () => {
   const fetchReportData = async () => {
     try {
       setLoading(true);
-      const response = await axios.get(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/payments/admin/stats`, {
+      const response = await axios.get(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/admin/payments/stats`, {
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
       });
       setReportData(response.data.data);
@@ -70,11 +70,27 @@ const Rapport = () => {
   const fetchReceipts = async () => {
     try {
       setLoading(true);
-      const response = await axios.get(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/payments/user/all`, {
-        params: { search: searchTerm, startDate, endDate },
+      const response = await axios.get(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/admin/payments`, {
+        params: { 
+          status: selectedTaxType !== 'all' ? selectedTaxType : 'all', 
+          search: searchTerm 
+        },
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
       });
-      setReceiptsData(response.data.data);
+      const payments = response.data.data.map(payment => ({
+        id: payment.id,
+        reference: payment.reference,
+        nif: payment.nif,
+        contribuable: payment.contribuable,
+        type: payment.typeImpot,
+        montant: payment.paymentAmount,
+        dateCreation: payment.dateCreation,
+        status: payment.status
+      }));
+      setReceiptsData(payments.filter(payment => 
+        (startDate ? new Date(payment.dateCreation) >= new Date(startDate) : true) &&
+        (endDate ? new Date(payment.dateCreation) <= new Date(endDate) : true)
+      ));
       setError(null);
     } catch (err) {
       setError(err.response?.data?.message || 'Erreur lors du chargement des reçus');
@@ -85,28 +101,27 @@ const Rapport = () => {
 
   const chartData = reportData ? {
     declarations: {
-      labels: ['Validées', 'En Attente', 'Rejetées'],
+      labels: ['Confirmés', 'En Attente', 'Rejetés'],
       datasets: [{
         data: [
-          reportData.declarations?.validees || 0,
-          reportData.declarations?.enAttente || 0,
-          reportData.declarations?.rejetees || 0
+          reportData.confirmed || 0,
+          reportData.pending || 0,
+          reportData.failed || 0
         ],
         backgroundColor: ['#10B981', '#F59E0B', '#EF4444'],
         borderWidth: 0
       }]
     },
     recettes: {
-      labels: ['TVA', 'IRSA', 'IS', 'IR'],
+      labels: ['Total', 'Confirmé', 'En Attente'],
       datasets: [{
         label: 'Montant (Ar)',
         data: [
-          reportData.recettes?.tva || 0,
-          reportData.recettes?.irsa || 0,
-          reportData.recettes?.is || 0,
-          reportData.recettes?.ir || 0
+          reportData.totalAmount || 0,
+          reportData.confirmedAmount || 0,
+          reportData.pendingAmount || 0
         ],
-        backgroundColor: ['#3B82F6', '#8B5CF6', '#06B6D4', '#10B981'],
+        backgroundColor: ['#3B82F6', '#8B5CF6', '#06B6D4'],
         borderRadius: 8
       }]
     },
@@ -368,7 +383,7 @@ const Rapport = () => {
 
           <div className="charts-grid">
             <div className="chart-card">
-              <h3>État des Déclarations</h3>
+              <h3>État des Paiements</h3>
               <Pie data={chartData.declarations} options={{ responsive: true, plugins: { legend: { position: 'bottom' } } }} />
             </div>
             <div className="chart-card">

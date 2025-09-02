@@ -14,7 +14,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-
 @Service
 public class PaymentService {
 
@@ -43,16 +42,13 @@ public class PaymentService {
             throw new IllegalArgumentException("Solde insuffisant");
         }
 
-        // Deduct from user balance
         user.setBalance(user.getBalance() - payment.getPaymentAmount());
         userRepository.save(user);
 
-        // Update payment status to confirmed
         payment.setStatus("confirme");
         payment.setDateValidation(LocalDateTime.now());
         payment.setUpdatedAt(LocalDateTime.now());
 
-        // Update declaration status to paid
         declaration.setStatus("payee");
         declaration.setUpdatedAt(LocalDateTime.now());
         declarationRepository.save(declaration);
@@ -123,6 +119,31 @@ public class PaymentService {
         double totalBalance = allUsers.stream().mapToDouble(User::getBalance).sum();
         long activeUsers = allUsers.stream().filter(u -> u.getBalance() > 0).count();
 
+        Map<String, Double> recettes = new HashMap<>();
+        recettes.put("tva", allPayments.stream()
+                .filter(p -> "TVA".equals(p.getTypeImpot()))
+                .mapToDouble(Payment::getPaymentAmount).sum());
+        recettes.put("irsa", allPayments.stream()
+                .filter(p -> "IRSA".equals(p.getTypeImpot()))
+                .mapToDouble(Payment::getPaymentAmount).sum());
+        recettes.put("is", allPayments.stream()
+                .filter(p -> "IS".equals(p.getTypeImpot()))
+                .mapToDouble(Payment::getPaymentAmount).sum());
+        recettes.put("ir", allPayments.stream()
+                .filter(p -> "IR".equals(p.getTypeImpot()))
+                .mapToDouble(Payment::getPaymentAmount).sum());
+
+        Map<String, Double> moyensPaiement = new HashMap<>();
+        moyensPaiement.put("mobileMoney", allPayments.stream()
+                .filter(p -> "Mobile Money".equals(p.getTypeImpot()))
+                .count() * 100.0 / (allPayments.size() == 0 ? 1 : allPayments.size()));
+        moyensPaiement.put("banque", allPayments.stream()
+                .filter(p -> "Banque".equals(p.getTypeImpot()))
+                .count() * 100.0 / (allPayments.size() == 0 ? 1 : allPayments.size()));
+        moyensPaiement.put("especes", allPayments.stream()
+                .filter(p -> "Espèces".equals(p.getTypeImpot()))
+                .count() * 100.0 / (allPayments.size() == 0 ? 1 : allPayments.size()));
+
         stats.put("confirmed", confirmedCount);
         stats.put("pending", pendingCount);
         stats.put("failed", failedCount);
@@ -131,6 +152,9 @@ public class PaymentService {
         stats.put("pendingAmount", pendingAmount);
         stats.put("totalBalance", totalBalance);
         stats.put("activeUsers", activeUsers);
+        stats.put("recettes", recettes);
+        stats.put("moyensPaiement", moyensPaiement);
+        stats.put("evolution", new double[]{98, 105, 112, 108, 125, 132}); // Placeholder, replace with actual time-series data
 
         return stats;
     }
