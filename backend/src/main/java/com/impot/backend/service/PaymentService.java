@@ -9,10 +9,12 @@ import com.impot.backend.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 public class PaymentService {
@@ -86,6 +88,18 @@ public class PaymentService {
 
     public List<Payment> getPaymentsByStatus(String status) {
         return status.equals("all") ? paymentRepository.findAll() : paymentRepository.findByStatus(status);
+    }
+
+    public List<Payment> getAllPayments(String status, String search, LocalDate startDate, LocalDate endDate) {
+        List<Payment> payments = status == null || status.equals("all") ? paymentRepository.findAll() : paymentRepository.findByStatus(status);
+
+        return payments.stream()
+                .filter(payment -> search == null || search.isEmpty() ||
+                        payment.getNif().contains(search) ||
+                        payment.getContribuable().toLowerCase().contains(search.toLowerCase()))
+                .filter(payment -> startDate == null || !payment.getDateCreation().toLocalDate().isBefore(startDate))
+                .filter(payment -> endDate == null || !payment.getDateCreation().toLocalDate().isAfter(endDate))
+                .collect(Collectors.toList());
     }
 
     @Transactional

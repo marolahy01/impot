@@ -1,273 +1,198 @@
-import React, { useState } from 'react';
-import { 
-  FaFileAlt, 
-  FaCheckCircle, 
-  FaCreditCard, 
-  FaMoneyBillWave, 
-  FaBell,
-  FaExclamationTriangle,
-  FaPlus,
-  FaSearch,
-  FaDownload,
-  FaMobileAlt,
-  FaUniversity,
-  FaMoneyCheck
-} from 'react-icons/fa';
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  PieChart,
-  Pie,
-  Cell,
-  BarChart,
-  Bar,
-  ResponsiveContainer
-} from 'recharts';
+import React, { useState, useEffect } from 'react';
+import { FaFileAlt, FaCheckCircle, FaCreditCard, FaMoneyBillWave, FaUsers, FaPlus } from 'react-icons/fa';
+import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, ArcElement } from 'chart.js';
+import { Bar, Pie } from 'react-chartjs-2';
+import axios from 'axios';
 import './DashboardAdmin.css';
 
+ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, ArcElement);
+
 const DashboardAdmin = () => {
-  const [stats] = useState({
-    declarations: 1245,
-    validated: 980,
-    payments: 850,
-    totalAmount: '750M Ar',
-    notifications: 1200
+  const [stats, setStats] = useState({
+    declarations: 0,
+    validated: 0,
+    payments: 0,
+    totalAmount: 0,
+    activeUsers: 0,
+    recettes: { tva: 0, irsa: 0, is: 0, ir: 0 }
   });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const [recentActivity, setRecentActivity] = useState([]);
 
-  const [evolutionData] = useState([
-    { month: 'Jan', declarations: 800 },
-    { month: 'Fév', declarations: 950 },
-    { month: 'Mar', declarations: 1200 },
-    { month: 'Avr', declarations: 1100 },
-    { month: 'Mai', declarations: 1350 },
-    { month: 'Juin', declarations: 1450 },
-    { month: 'Juil', declarations: 1300 },
-    { month: 'Aoû', declarations: 1245 }
-  ]);
+  useEffect(() => {
+    fetchStats();
+    fetchRecentActivity();
+  }, []);
 
-  const [paymentData] = useState([
-    { name: 'Mobile Money', value: 60, color: '#28a745' },
-    { name: 'Virement bancaire', value: 35, color: '#007bff' },
-    { name: 'Autres', value: 5, color: '#ffc107' }
-  ]);
-
-  const [weeklyRevenue] = useState([
-    { week: 'S1', amount: 180 },
-    { week: 'S2', amount: 220 },
-    { week: 'S3', amount: 195 },
-    { week: 'S4', amount: 155 }
-  ]);
-
-  const [recentActivity] = useState([
-    {
-      id: 1,
-      type: 'declaration',
-      message: 'Contribuable Rakoto a soumis une déclaration',
-      time: '18/08 à 14h30',
-      icon: FaFileAlt
-    },
-    {
-      id: 2,
-      type: 'payment',
-      message: 'Paiement Mobile Money de 2M Ar confirmé',
-      time: '18/08 à 13h45',
-      icon: FaCreditCard
-    },
-    {
-      id: 3,
-      type: 'notification',
-      message: 'Rappel envoyé à Contribuable Rabe',
-      time: '18/08 à 12h15',
-      icon: FaBell
-    },
-    {
-      id: 4,
-      type: 'declaration',
-      message: 'Contribuable Aina a validé sa déclaration',
-      time: '18/08 à 11h20',
-      icon: FaCheckCircle
+  const fetchStats = async () => {
+    try {
+      setLoading(true);
+      const response = await axios.get(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/admin/payments/stats`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+      });
+      const data = response.data.data;
+      setStats({
+        declarations: (data.confirmed || 0) + (data.pending || 0) + (data.failed || 0),
+        validated: data.confirmed || 0,
+        payments: data.confirmed || 0,
+        totalAmount: data.totalAmount || 0,
+        activeUsers: data.activeUsers || 0,
+        recettes: data.recettes || { tva: 0, irsa: 0, is: 0, ir: 0 }
+      });
+      setError(null);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Erreur lors du chargement des statistiques');
+    } finally {
+      setLoading(false);
     }
-  ]);
+  };
 
-  const [alerts] = useState([
-    {
-      id: 1,
-      message: '50 déclarations en attente de validation',
-      type: 'warning',
-      count: 50
-    },
-    {
-      id: 2,
-      message: '10 paiements bancaires à vérifier',
-      type: 'danger',
-      count: 10
+  const fetchRecentActivity = async () => {
+    try {
+      setLoading(true);
+      const response = await axios.get(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/admin/payments`, {
+        params: { status: 'all', limit: 5 },
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+      });
+      setRecentActivity(response.data.data.map(payment => ({
+        id: payment.id,
+        type: 'payment',
+        message: `Paiement ${payment.typeImpot || 'N/A'} de ${payment.montant?.toLocaleString('fr-FR') || 0} Ar (${payment.status || 'N/A'})`,
+        time: payment.dateCreation ? new Date(payment.dateCreation).toLocaleString('fr-FR') : 'N/A',
+        icon: FaCreditCard
+      })));
+      setError(null);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Erreur lors du chargement des activités récentes');
+    } finally {
+      setLoading(false);
     }
-  ]);
+  };
 
-  const statsCards = [
-    {
-      title: 'Déclarations soumises',
-      value: stats.declarations,
-      icon: FaFileAlt,
-      color: '#007bff',
-      bgColor: '#e3f2fd'
+  const chartData = {
+    payments: {
+      labels: ['Confirmés', 'En Attente', 'Rejetés'],
+      datasets: [{
+        data: [
+          stats.validated || 0,
+          (stats.declarations - stats.validated - (stats.declarations - stats.payments)) || 0,
+          (stats.declarations - stats.payments) || 0
+        ],
+        backgroundColor: ['#28a745', '#ffc107', '#dc3545'],
+        borderWidth: 0
+      }]
     },
-    {
-      title: 'Déclarations validées',
-      value: stats.validated,
-      icon: FaCheckCircle,
-      color: '#28a745',
-      bgColor: '#e8f5e8'
-    },
-    {
-      title: 'Paiements effectués',
-      value: stats.payments,
-      icon: FaCreditCard,
-      color: '#17a2b8',
-      bgColor: '#e0f7fa'
-    },
-    {
-      title: 'Montant encaissé',
-      value: stats.totalAmount,
-      icon: FaMoneyBillWave,
-      color: '#ffc107',
-      bgColor: '#fff8e1'
-    },
-    {
-      title: 'Notifications envoyées',
-      value: stats.notifications,
-      icon: FaBell,
-      color: '#6f42c1',
-      bgColor: '#f3e5f5'
+    recettes: {
+      labels: ['TVA', 'IRSA', 'IS', 'IR'],
+      datasets: [{
+        label: 'Montant (Ar)',
+        data: [
+          stats.recettes?.tva || 0,
+          stats.recettes?.irsa || 0,
+          stats.recettes?.is || 0,
+          stats.recettes?.ir || 0
+        ],
+        backgroundColor: ['#667eea', '#764ba2', '#06b6d4', '#10b981'],
+        borderRadius: 8
+      }]
     }
-  ];
+  };
 
   const quickActions = [
     {
-      title: 'Nouvelle déclaration',
-      icon: FaPlus,
+      title: 'Gestion Utilisateurs',
+      icon: FaUsers,
+      color: '#667eea',
+      action: () => window.location.href = '/admin/users'
+    },
+    {
+      title: 'Rapports Détaillés',
+      icon: FaFileAlt,
       color: '#28a745',
-      action: () => console.log('Nouvelle déclaration')
+      action: () => window.location.href = '/admin/rapports'
     },
     {
-      title: 'Rechercher contribuable',
-      icon: FaSearch,
-      color: '#007bff',
-      action: () => console.log('Rechercher')
-    },
-    {
-      title: 'Exporter rapport',
-      icon: FaDownload,
-      color: '#17a2b8',
-      action: () => console.log('Exporter')
+      title: 'Nouvelle Déclaration',
+      icon: FaPlus,
+      color: '#06b6d4',
+      action: () => window.location.href = '/admin/declarations/new'
     }
   ];
 
   return (
     <div className="dashboard-admin">
+      {loading && <div className="loading">Chargement...</div>}
+      {error && <div className="error">{error}</div>}
       <div className="dashboard-header">
-        <h1>Tableau de bord Administrateur</h1>
-        <p>Vue d'ensemble des activités fiscales</p>
+        <h1>Tableau de Bord Admin</h1>
+        <p>Gérez les déclarations, paiements et utilisateurs en temps réel</p>
       </div>
-
       <div className="stats-grid">
-        {statsCards.map((card, index) => {
-          const IconComponent = card.icon;
-          return (
-            <div key={index} className="stat-card" style={{ backgroundColor: card.bgColor }}>
-              <div className="stat-content">
-                <div className="stat-info">
-                  <h3>{card.value.toLocaleString ? card.value.toLocaleString() : card.value}</h3>
-                  <p>{card.title}</p>
-                </div>
-                <div className="stat-icon" style={{ color: card.color }}>
-                  <IconComponent />
-                </div>
-              </div>
+        <div className="stat-card">
+          <div className="stat-content">
+            <div className="stat-info">
+              <h3>{stats.declarations}</h3>
+              <p>Déclarations Totales</p>
             </div>
-          );
-        })}
+            <FaFileAlt className="stat-icon" style={{ color: '#667eea' }} />
+          </div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-content">
+            <div className="stat-info">
+              <h3>{stats.validated}</h3>
+              <p>Déclarations Validées</p>
+            </div>
+            <FaCheckCircle className="stat-icon" style={{ color: '#28a745' }} />
+          </div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-content">
+            <div className="stat-info">
+              <h3>{stats.payments}</h3>
+              <p>Paiements Confirmés</p>
+            </div>
+            <FaCreditCard className="stat-icon" style={{ color: '#06b6d4' }} />
+          </div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-content">
+            <div className="stat-info">
+              <h3>{stats.totalAmount.toLocaleString('fr-FR')} Ar</h3>
+              <p>Montant Collecté</p>
+            </div>
+            <FaMoneyBillWave className="stat-icon" style={{ color: '#10b981' }} />
+          </div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-content">
+            <div className="stat-info">
+              <h3>{stats.activeUsers}</h3>
+              <p>Utilisateurs Actifs</p>
+            </div>
+            <FaUsers className="stat-icon" style={{ color: '#764ba2' }} />
+          </div>
+        </div>
       </div>
-
       <div className="charts-section">
         <div className="chart-container large">
           <div className="chart-header">
-            <h3>Évolution des déclarations</h3>
+            <h3>Répartition des Paiements</h3>
           </div>
-          <ResponsiveContainer width="100%" height={300}>
-            <LineChart data={evolutionData}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="month" />
-              <YAxis />
-              <Tooltip />
-              <Legend />
-              <Line type="monotone" dataKey="declarations" stroke="#007bff" strokeWidth={3} />
-            </LineChart>
-          </ResponsiveContainer>
+          <Pie data={chartData.payments} options={{ responsive: true, plugins: { legend: { position: 'bottom' } } }} />
         </div>
-
-        <div className="chart-container medium">
+        <div className="chart-container">
           <div className="chart-header">
-            <h3>Répartition des paiements</h3>
+            <h3>Recettes par Type d'Impôt</h3>
           </div>
-          <ResponsiveContainer width="100%" height={300}>
-            <PieChart>
-              <Pie
-                data={paymentData}
-                cx="50%"
-                cy="50%"
-                outerRadius={80}
-                dataKey="value"
-                label={({ name, value }) => `${name}: ${value}%`}
-              >
-                {paymentData.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={entry.color} />
-                ))}
-              </Pie>
-              <Tooltip />
-            </PieChart>
-          </ResponsiveContainer>
-          <div className="payment-legend">
-            <div className="legend-item">
-              <FaMobileAlt style={{ color: '#28a745' }} />
-              <span>Mobile Money (60%)</span>
-            </div>
-            <div className="legend-item">
-              <FaUniversity style={{ color: '#007bff' }} />
-              <span>Virement bancaire (35%)</span>
-            </div>
-            <div className="legend-item">
-              <FaMoneyCheck style={{ color: '#ffc107' }} />
-              <span>Autres (5%)</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="chart-container medium">
-          <div className="chart-header">
-            <h3>Recettes par semaine (M Ar)</h3>
-          </div>
-          <ResponsiveContainer width="100%" height={300}>
-            <BarChart data={weeklyRevenue}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="week" />
-              <YAxis />
-              <Tooltip />
-              <Bar dataKey="amount" fill="#17a2b8" />
-            </BarChart>
-          </ResponsiveContainer>
+          <Bar data={chartData.recettes} options={{ responsive: true, plugins: { legend: { position: 'bottom' } } }} />
         </div>
       </div>
-
       <div className="bottom-section">
-        <div className="recent-activity">
+        <div className="activity-section">
           <div className="section-header">
-            <h3>Activité récente</h3>
+            <h3>Activités Récentes</h3>
           </div>
           <div className="activity-timeline">
             {recentActivity.map((activity) => {
@@ -286,45 +211,25 @@ const DashboardAdmin = () => {
             })}
           </div>
         </div>
-
-        <div className="alerts-actions">
-          <div className="alerts-section">
-            <div className="section-header">
-              <h3>Alertes</h3>
-            </div>
-            <div className="alerts-list">
-              {alerts.map((alert) => (
-                <div key={alert.id} className={`alert-item ${alert.type}`}>
-                  <FaExclamationTriangle className="alert-icon" />
-                  <div className="alert-content">
-                    <p>{alert.message}</p>
-                    <span className="alert-count">{alert.count}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
+        <div className="quick-actions">
+          <div className="section-header">
+            <h3>Actions Rapides</h3>
           </div>
-
-          <div className="quick-actions">
-            <div className="section-header">
-              <h3>Actions rapides</h3>
-            </div>
-            <div className="actions-grid">
-              {quickActions.map((action, index) => {
-                const IconComponent = action.icon;
-                return (
-                  <button 
-                    key={index} 
-                    className="action-btn"
-                    onClick={action.action}
-                    style={{ borderColor: action.color, color: action.color }}
-                  >
-                    <IconComponent className="action-icon" />
-                    <span>{action.title}</span>
-                  </button>
-                );
-              })}
-            </div>
+          <div className="actions-grid">
+            {quickActions.map((action, index) => {
+              const IconComponent = action.icon;
+              return (
+                <button 
+                  key={index} 
+                  className="action-btn"
+                  onClick={action.action}
+                  style={{ borderColor: action.color, color: action.color }}
+                >
+                  <IconComponent className="action-icon" />
+                  <span>{action.title}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
