@@ -11,6 +11,7 @@ function Payments() {
   const [selectedPayment, setSelectedPayment] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [password, setPassword] = useState('');
 
   useEffect(() => {
     const fetchUserDataAndPayments = async () => {
@@ -73,6 +74,7 @@ function Payments() {
                 dueDate: p.declaration?.dueDate || 'N/A',
                 urgent: p.declaration?.dueDate ? new Date(p.declaration.dueDate) < new Date() : false,
                 declarationId: p.declaration?.id,
+                status: 'en_attente'
               }))
           );
 
@@ -97,14 +99,66 @@ function Payments() {
     fetchUserDataAndPayments();
   }, []);
 
+  const formatAmount = (amount) => {
+    return new Intl.NumberFormat('fr-FR', {
+      style: 'currency',
+      currency: 'MGA',
+    }).format(amount);
+  };
+
+  const getTotalToPay = () => {
+    return pendingPayments.reduce((total, payment) => total + payment.amount, 0);
+  };
+
+  const getStatusBadge = (status) => {
+    switch (status) {
+      case 'confirme':
+        return (
+          <span className="status-badge confirmed">
+            <FaCheckCircle /> Confirmé
+          </span>
+        );
+      case 'en_attente':
+        return (
+          <span className="status-badge pending">
+            <FaClock /> En attente
+          </span>
+        );
+      case 'rejetee':
+        return (
+          <span className="status-badge failed">
+            <FaExclamationTriangle /> Rejeté
+          </span>
+        );
+      default:
+        return (
+          <span className="status-badge failed">
+            <FaExclamationTriangle /> Échoué
+          </span>
+        );
+    }
+  };
+
   const handlePayment = (payment) => {
     setSelectedPayment(payment);
     setError(null);
+    setPassword('');
   };
 
   const processPayment = async () => {
     if (!selectedPayment) {
       setError('Aucun paiement sélectionné');
+      return;
+    }
+
+    const trimmedPassword = password.trim();
+    if (!trimmedPassword) {
+      setError('Veuillez entrer votre mot de passe');
+      return;
+    }
+
+    if (userData.balance < selectedPayment.amount) {
+      setError('Solde insuffisant pour effectuer ce paiement');
       return;
     }
 
@@ -126,22 +180,28 @@ function Payments() {
 
       const response = await axios.post(
         `${baseUrl}/api/payments/${selectedPayment.id}/process`,
-        {},
+        { password: trimmedPassword },
         {
-          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          headers: { 
+            Authorization: `Bearer ${token}`, 
+            'Content-Type': 'application/json' 
+          },
         }
       );
 
       if (response.data.success) {
         const processedPayment = response.data.data;
 
+        // Mettre à jour le solde de l'utilisateur
         setUserData((prev) => ({
           ...prev,
           balance: Math.max(0, prev.balance - selectedPayment.amount),
         }));
 
+        // Retirer le paiement des paiements en attente
         setPendingPayments((prev) => prev.filter((p) => p.id !== selectedPayment.id));
 
+        // Ajouter le paiement à l'historique
         setPaymentHistory((prev) => [
           {
             id: processedPayment.id,
@@ -154,275 +214,181 @@ function Payments() {
         ]);
 
         setSelectedPayment(null);
+        setPassword('');
         alert(`Paiement de ${formatAmount(selectedPayment.amount)} effectué avec succès !`);
       } else {
         throw new Error(response.data.message || 'Erreur lors du traitement du paiement');
       }
     } catch (err) {
-      console.error('Payment error:', err);
-      setError(err.response?.data?.message || err.message || 'Erreur lors du traitement du paiement');
+      console.error('Error processing payment:', err);
+      const errorMessage = err.response?.data?.message || err.message || 'Erreur lors du traitement du paiement';
+      setError(errorMessage);
+      
+      // Affichage d'erreurs spécifiques
+      if (errorMessage.includes('Mot de passe')) {
+        setError('Mot de passe incorrect. Veuillez vérifier votre mot de passe.');
+      } else if (errorMessage.includes('Solde')) {
+        setError('Solde insuffisant pour effectuer ce paiement.');
+      } else if (errorMessage.includes('Token')) {
+        setError('Session expirée. Veuillez vous reconnecter.');
+      }
     } finally {
       setIsLoading(false);
     }
   };
 
-  const formatAmount = (amount) => {
-    return new Intl.NumberFormat('fr-FR').format(amount) + ' Ar';
+  const generateInvoicePDF = async (payment) => {
+    const token = localStorage.getItem('token');
+    if (!token) {
+      setError('Session expirée, veuillez vous reconnecter');
+      return;
+    }
+
+    try {
+      const baseUrl = process.env.REACT_APP_API_URL || 'http://localhost:8080';
+      const response = await axios.get(
+        `${baseUrl}/api/payments/${payment.id}/invoice`,
+        {
+          headers: { Authorization: `Bearer ${token}` },
+          responseType: 'blob',
+        }
+      );
+
+      const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `Facture_${payment.id}.pdf`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Error generating invoice:', err);
+      setError(err.response?.data?.message || 'Erreur lors de la génération de la facture');
+    }
   };
 
-  const getTotalToPay = () => {
-    return pendingPayments.reduce((total, payment) => total + payment.amount, 0);
-  };
-
-  const getStatusBadge = (status) => {
-    const statusConfig = {
-      confirme: { class: 'success', text: 'Payé', icon: FaCheckCircle },
-      en_attente: { class: 'warning', text: 'En attente', icon: FaClock },
-      echec: { class: 'danger', text: 'Échoué', icon: FaExclamationTriangle },
-    };
-
-    const config = statusConfig[status] || statusConfig.echec;
-    const Icon = config.icon;
-
-    return (
-      <span className={`status-badge ${config.class}`}>
-        <Icon />
-        {config.text}
-      </span>
-    );
-  };
-
-  const generateInvoicePDF = (payment) => {
-    const latexContent = `
-\\documentclass[a4paper]{article}
-\\usepackage[utf8]{inputenc}
-\\usepackage[T1]{fontenc}
-\\usepackage{geometry}
-\\usepackage{graphicx}
-\\usepackage{array}
-\\usepackage{booktabs}
-\\geometry{a4paper, margin=1in}
-\\title{Facture de Paiement}
-\\author{Gestion Impôts}
-\\date{${new Date().toLocaleDateString('fr-FR')}}
-
-\\begin{document}
-
-\\maketitle
-
-\\section*{Facture de Paiement}
-\\vspace{10pt}
-
-\\noindent
-{\\large \\textbf{Gestion Impôts}} \\\\
-Votre partenaire fiscal de confiance \\\\
-Adresse: 123 Rue Principale, Antananarivo, Madagascar \\\\
-Téléphone: +261 20 123 456 789 \\\\
-Email: contact@gestionimpots.mg
-
-\\vspace{20pt}
-
-\\noindent
-\\textbf{Facture pour: Utilisateur ID ${userData.id}} \\\\
-Date: ${new Date().toLocaleDateString('fr-FR')}
-
-\\vspace{20pt}
-
-\\begin{center}
-\\textbf{Détails du Paiement}
-\\end{center}
-
-\\begin{tabular}{>{\\raggedright\\arraybackslash}p{6cm} >{\\raggedright\\arraybackslash}p{6cm}}
-\\toprule
-\\textbf{Champ} & \\textbf{Valeur} \\\\
-\\midrule
-Type d'impôt & ${payment.type} \\\\
-Montant & ${formatAmount(payment.amount)} \\\\
-Date de validation & ${payment.date ? new Date(payment.date).toLocaleDateString('fr-FR') : 'N/A'} \\\\
-Statut & ${payment.status === 'confirme' ? 'Payé' : payment.status} \\\\
-\\bottomrule
-\\end{tabular}
-
-\\vspace{20pt}
-
-${
-  payment.status === 'confirme'
-    ? '\\noindent \\textbf{Validé} \\\\ \\vspace{10pt} \\noindent \\textbf{Logo:} Gestion Impôts Logo (../../assets/Logo.jpeg)'
-    : ''
-}
-
-\\vspace{20pt}
-
-\\noindent
-\\textbf{Remerciements:} Merci pour votre paiement. Veuillez conserver cette facture pour vos archives.
-
-\\end{document}
-`;
-
-    const blob = new Blob([latexContent], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Facture_Paiement_${payment.id}.tex`;
-    a.click();
-    URL.revokeObjectURL(url);
-
-    alert('LaTeX file generated. To create a PDF, compile this file using latexmk on a server with PDFLaTeX.');
+  const closeModal = () => {
+    setSelectedPayment(null);
+    setError(null);
+    setPassword('');
   };
 
   return (
     <div className="payments">
       <div className="payments-container">
-        <motion.div
-          className="payments-header"
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-        >
-          <h1>Paiements</h1>
-        </motion.div>
+        <div className="payments-header">
+          <h1>Gestion des Paiements</h1>
+        </div>
 
         {error && (
           <motion.div
             className="error-message"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
             transition={{ duration: 0.3 }}
           >
             <FaExclamationTriangle />
-            {error}
+            <span>{error}</span>
           </motion.div>
         )}
 
-        {isLoading ? (
-          <div className="loading">Chargement...</div>
-        ) : (
-          <div className="payments-content">
-            <div className="payments-summary">
-              <motion.div
-                className="summary-item"
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.5 }}
-              >
-                <FaWallet className="summary-icon" />
-                <div className="summary-content">
-                  <span className="summary-label">Solde actuel</span>
-                  <span className="summary-value">{formatAmount(userData.balance)}</span>
-                </div>
-              </motion.div>
-              <motion.div
-                className="summary-item"
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.5, delay: 0.2 }}
-              >
-                <FaWallet className="summary-icon" />
-                <div className="summary-content">
-                  <span className="summary-label">Total à payer</span>
-                  <span className="summary-value">{formatAmount(getTotalToPay())}</span>
-                </div>
-              </motion.div>
-            </div>
-
-            <div className="payments-grid">
-              <motion.div
-                className="payments-card pending-payments"
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.5, delay: 0.2 }}
-              >
-                <h2>Paiements en attente</h2>
-                {pendingPayments.length === 0 ? (
-                  <p className="no-data">Aucun paiement en attente</p>
-                ) : (
-                  <div className="payments-list">
-                    {pendingPayments.map((payment) => (
-                      <motion.div
-                        key={payment.id}
-                        className={`payment-item ${payment.urgent ? 'urgent' : ''}`}
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        transition={{ duration: 0.3 }}
-                      >
-                        <div className="payment-info">
-                          <div className="payment-details">
-                            <span className="payment-type">{payment.type}</span>
-                            <span className="payment-date">
-                              {payment.dueDate !== 'N/A'
-                                ? new Date(payment.dueDate).toLocaleDateString('fr-FR')
-                                : 'N/A'}
-                            </span>
-                            {payment.urgent && (
-                              <span className="urgent-badge">
-                                <FaExclamationTriangle /> Urgent
-                              </span>
-                            )}
-                          </div>
-                          <div className="payment-amount-container">
-                            <span className="payment-amount">{formatAmount(payment.amount)}</span>
-                          </div>
-                        </div>
-                        <button
-                          className="pay-btn"
-                          onClick={() => handlePayment(payment)}
-                          disabled={userData.balance < payment.amount}
-                        >
-                          {userData.balance < payment.amount ? 'Solde insuffisant' : 'Payer'}
-                        </button>
-                      </motion.div>
-                    ))}
-                  </div>
-                )}
-              </motion.div>
-
-              <motion.div
-                className="payments-card payment-history"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.5, delay: 0.4 }}
-              >
-                <h2>Historique des paiements</h2>
-                {paymentHistory.length === 0 ? (
-                  <p className="no-data">Aucun historique de paiement</p>
-                ) : (
-                  <div className="payments-list history-list">
-                    {paymentHistory.map((payment) => (
-                      <motion.div
-                        key={payment.id}
-                        className="payment-item history-item"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        transition={{ duration: 0.3 }}
-                      >
-                        <div className="payment-info">
-                          <div className="payment-details">
-                            <span className="payment-type">{payment.type}</span>
-                            <span className="payment-date">
-                              {payment.date ? new Date(payment.date).toLocaleDateString('fr-FR') : 'N/A'}
-                            </span>
-                          </div>
-                          <div className="payment-amount-container">
-                            <span className="payment-amount">{formatAmount(payment.amount)}</span>
-                            <div className="payment-status">{getStatusBadge(payment.status)}</div>
-                          </div>
-                        </div>
-                        {payment.status === 'confirme' && (
-                          <button
-                            className="invoice-btn"
-                            onClick={() => generateInvoicePDF(payment)}
-                          >
-                            <FaFileDownload /> Télécharger Facture
-                          </button>
-                        )}
-                      </motion.div>
-                    ))}
-                  </div>
-                )}
-              </motion.div>
+        <div className="payments-summary">
+          <div className="summary-item">
+            <FaWallet className="summary-icon" />
+            <div className="summary-content">
+              <span className="summary-label">Solde actuel</span>
+              <span className="summary-value">{formatAmount(userData.balance)}</span>
             </div>
           </div>
-        )}
+          <div className="summary-item">
+            <FaExclamationTriangle className="summary-icon" />
+            <div className="summary-content">
+              <span className="summary-label">Total à payer</span>
+              <span className="summary-value">{formatAmount(getTotalToPay())}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="payments-grid">
+          <div className="payments-card">
+            <h2>
+              <FaClock /> Paiements en attente
+            </h2>
+            {pendingPayments.length === 0 ? (
+              <div className="no-data">Aucun paiement en attente</div>
+            ) : (
+              <div className="payments-list">
+                {pendingPayments.map((payment) => (
+                  <motion.div
+                    key={payment.id}
+                    className={`payment-item ${payment.urgent ? 'urgent' : ''}`}
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.3 }}
+                  >
+                    <div className="payment-info">
+                      <div className="payment-details">
+                        <span className="payment-type">{payment.type}</span>
+                        <span className="payment-date">{payment.dueDate}</span>
+                      </div>
+                      <div className="payment-amount-container">
+                        <span className="payment-amount">{formatAmount(payment.amount)}</span>
+                        <div className="payment-status">{getStatusBadge(payment.status)}</div>
+                      </div>
+                    </div>
+                    <button className="pay-btn" onClick={() => handlePayment(payment)}>
+                      Payer maintenant
+                    </button>
+                  </motion.div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="payments-card">
+            <h2>
+              <FaCheckCircle /> Historique des paiements
+            </h2>
+            {paymentHistory.length === 0 ? (
+              <div className="no-data">Aucun historique de paiement</div>
+            ) : (
+              <div className="payments-list">
+                {paymentHistory.map((payment) => (
+                  <motion.div
+                    key={payment.id}
+                    className="payment-item"
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.3 }}
+                  >
+                    <div className="payment-info">
+                      <div className="payment-details">
+                        <span className="payment-type">{payment.type}</span>
+                        <span className="payment-date">
+                          {payment.date ? new Date(payment.date).toLocaleDateString('fr-FR') : 'N/A'}
+                        </span>
+                      </div>
+                      <div className="payment-amount-container">
+                        <span className="payment-amount">{formatAmount(payment.amount)}</span>
+                        <div className="payment-status">{getStatusBadge(payment.status)}</div>
+                      </div>
+                    </div>
+                    {payment.status === 'confirme' && (
+                      <button
+                        className="invoice-btn"
+                        onClick={() => generateInvoicePDF(payment)}
+                      >
+                        <FaFileDownload /> Télécharger Facture
+                      </button>
+                    )}
+                  </motion.div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
 
         <AnimatePresence>
           {selectedPayment && (
@@ -434,8 +400,7 @@ ${
               transition={{ duration: 0.3 }}
               onClick={(e) => {
                 if (e.target === e.currentTarget) {
-                  setSelectedPayment(null);
-                  setError(null);
+                  closeModal();
                 }
               }}
             >
@@ -450,15 +415,9 @@ ${
                 <div className="modal-header">
                   <h3>
                     Confirmer le paiement de {formatAmount(selectedPayment.amount)} pour{' '}
-                    {selectedPayment.type} (Solde actuel: {formatAmount(userData.balance)}, Total à payer: {formatAmount(getTotalToPay())})
+                    {selectedPayment.type}
                   </h3>
-                  <button
-                    className="close-btn"
-                    onClick={() => {
-                      setSelectedPayment(null);
-                      setError(null);
-                    }}
-                  >
+                  <button className="close-btn" onClick={closeModal}>
                     <FaTimes />
                   </button>
                 </div>
@@ -487,33 +446,51 @@ ${
                         {formatAmount(userData.balance)}
                       </span>
                     </div>
+                    <div className="detail-row password-row">
+                      <span>Mot de passe</span>
+                      <input
+                        type="password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Entrez votre mot de passe"
+                        className="password-input"
+                        autoComplete="current-password"
+                        required
+                        onKeyPress={(e) => {
+                          if (e.key === 'Enter' && password.trim() && userData.balance >= selectedPayment.amount && !isLoading) {
+                            processPayment();
+                          }
+                        }}
+                      />
+                    </div>
                   </div>
 
                   <div className="payment-warning">
                     <p>Le paiement sera automatiquement traité une fois confirmé.</p>
                     <p>Aucune méthode de paiement externe n'est requise.</p>
+                    {userData.balance < selectedPayment.amount && (
+                      <p style={{ color: 'red', fontWeight: 'bold' }}>
+                        ⚠️ Solde insuffisant. Veuillez recharger votre compte.
+                      </p>
+                    )}
                   </div>
                 </div>
 
                 <div className="modal-footer">
-                  <button
-                    className="cancel-btn"
-                    onClick={() => {
-                      setSelectedPayment(null);
-                      setError(null);
-                    }}
-                  >
+                  <button className="cancel-btn" onClick={closeModal}>
                     Annuler
                   </button>
                   <button
                     className="confirm-btn"
                     onClick={processPayment}
-                    disabled={isLoading || userData.balance < selectedPayment.amount}
+                    disabled={isLoading || userData.balance < selectedPayment.amount || !password.trim()}
                   >
                     {isLoading
                       ? 'Traitement...'
                       : userData.balance < selectedPayment.amount
                       ? 'Solde insuffisant'
+                      : !password.trim()
+                      ? 'Mot de passe requis'
                       : 'Confirmer le paiement'}
                   </button>
                 </div>

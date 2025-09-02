@@ -45,9 +45,10 @@ public class AuthService {
         if (userRepository.existsByCin(user.getCin())) {
             throw new IllegalArgumentException("Ce CIN est déjà utilisé");
         }
+        user.setPassword(passwordEncoder.encode(user.getPassword())); // Encode password
         user.setIsAdmin(false);
         user.setIsVerified(true);
-        user.setBalance(0.0); // Initialiser le solde à 0
+        user.setBalance(0.0);
         user.setToken(UUID.randomUUID().toString());
         userRepository.save(user);
     }
@@ -56,8 +57,8 @@ public class AuthService {
         private String token;
         private boolean isVerified;
         private String userType;
-        private Long userId;      // Ajout de userId
-        private Long id;          // Ajout de id pour compatibilité
+        private Long userId;
+        private Long id;
         private Map<String, Object> userData;
 
         public LoginResponse(String token, boolean isVerified, String userType, User user) {
@@ -67,7 +68,6 @@ public class AuthService {
             this.userId = user.getId();
             this.id = user.getId();
             
-            // Créer un map des données utilisateur
             this.userData = new HashMap<>();
             this.userData.put("id", user.getId());
             this.userData.put("userId", user.getId());
@@ -80,7 +80,6 @@ public class AuthService {
             this.userData.put("isVerified", user.isVerified());
         }
 
-        // Getters et setters
         public String getToken() { return token; }
         public void setToken(String token) { this.token = token; }
         public boolean getIsVerified() { return isVerified; }

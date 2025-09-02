@@ -507,3 +507,40 @@
     padding: 0.5rem;
   }
 }
+
+password-row {
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 0.5rem;
+}
+
+.password-input {
+  width: 100%;
+  padding: 0.75rem;
+  border: 2px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 1rem;
+  transition: border-color 0.3s ease, box-shadow 0.3s ease;
+  background: #ffffff;
+}
+
+.password-input:focus {
+  outline: none;
+  border-color: var(--primary-blue);
+  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+}
+
+.password-input::placeholder {
+  color: #a0aec0;
+  font-style: italic;
+}
+
+/* Amélioration des messages d'erreur */
+.error-message {
+  background: linear-gradient(135deg, rgba(220, 53, 69, 0.1), rgba(245, 101, 101, 0.1));
+  border: 1px solid rgba(220, 53, 69, 0.3);
+  border-left: 4px solid var(--danger);
+  backdrop-filter: blur(10px);
+  font-weight: 500;
+  animation: slideInError 0.3s ease-out;
+}

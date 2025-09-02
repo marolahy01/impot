@@ -6,6 +6,8 @@ import com.impot.backend.model.User;
 import com.impot.backend.repository.DeclarationRepository;
 import com.impot.backend.repository.PaymentRepository;
 import com.impot.backend.repository.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,6 +21,8 @@ import java.util.stream.Collectors;
 @Service
 public class PaymentService {
 
+    private static final Logger logger = LoggerFactory.getLogger(PaymentService.class);
+    
     private final PaymentRepository paymentRepository;
     private final UserRepository userRepository;
     private final DeclarationRepository declarationRepository;
@@ -31,39 +35,82 @@ public class PaymentService {
 
     @Transactional
     public Payment processPayment(String paymentId) {
+        logger.info("Processing payment with ID: {}", paymentId);
+        
         Payment payment = paymentRepository.findById(paymentId)
-                .orElseThrow(() -> new IllegalArgumentException("Paiement non trouvé"));
+                .orElseThrow(() -> {
+                    logger.error("Payment not found: {}", paymentId);
+                    return new IllegalArgumentException("Paiement non trouvé");
+                });
+
+        logger.info("Payment found: {}, status: {}, amount: {}", paymentId, payment.getStatus(), payment.getPaymentAmount());
+
+        // Vérifier le statut du paiement
+        if (!"en_attente".equals(payment.getStatus())) {
+            logger.error("Payment {} is not pending, current status: {}", paymentId, payment.getStatus());
+            throw new IllegalArgumentException("Ce paiement n'est pas en attente de traitement");
+        }
 
         Declaration declaration = payment.getDeclaration();
-        if (!declaration.getStatus().equals("validee")) {
+        if (declaration != null && !"validee".equals(declaration.getStatus())) {
+            logger.error("Declaration {} is not validated, current status: {}", declaration.getId(), declaration.getStatus());
             throw new IllegalArgumentException("La déclaration doit être validée avant le paiement");
         }
 
         User user = payment.getUser();
-        if (user.getBalance() < payment.getPaymentAmount()) {
-            throw new IllegalArgumentException("Solde insuffisant");
+        if (user == null) {
+            logger.error("No user found for payment: {}", paymentId);
+            throw new IllegalArgumentException("Utilisateur non trouvé pour ce paiement");
         }
 
-        user.setBalance(user.getBalance() - payment.getPaymentAmount());
-        userRepository.save(user);
+        logger.info("User balance: {}, payment amount: {}", user.getBalance(), payment.getPaymentAmount());
 
-        payment.setStatus("confirme");
-        payment.setDateValidation(LocalDateTime.now());
-        payment.setUpdatedAt(LocalDateTime.now());
+        if (user.getBalance() < payment.getPaymentAmount()) {
+            logger.error("Insufficient balance for user {}: balance={}, required={}", 
+                        user.getId(), user.getBalance(), payment.getPaymentAmount());
+            throw new IllegalArgumentException("Solde insuffisant pour effectuer ce paiement");
+        }
 
-        declaration.setStatus("payee");
-        declaration.setUpdatedAt(LocalDateTime.now());
-        declarationRepository.save(declaration);
+        try {
+            // Déduire le montant du solde de l'utilisateur
+            double newBalance = user.getBalance() - payment.getPaymentAmount();
+            user.setBalance(newBalance);
+            userRepository.save(user);
+            logger.info("User balance updated: {} -> {}", user.getBalance() + payment.getPaymentAmount(), newBalance);
 
-        return paymentRepository.save(payment);
+            // Mettre à jour le statut du paiement
+            payment.setStatus("confirme");
+            payment.setDateValidation(LocalDateTime.now());
+            payment.setUpdatedAt(LocalDateTime.now());
+            
+            // Mettre à jour le statut de la déclaration si elle existe
+            if (declaration != null) {
+                declaration.setStatus("payee");
+                declaration.setUpdatedAt(LocalDateTime.now());
+                declarationRepository.save(declaration);
+                logger.info("Declaration {} status updated to 'payee'", declaration.getId());
+            }
+
+            Payment savedPayment = paymentRepository.save(payment);
+            logger.info("Payment {} processed successfully", paymentId);
+            return savedPayment;
+            
+        } catch (Exception e) {
+            logger.error("Error processing payment {}: {}", paymentId, e.getMessage(), e);
+            throw new RuntimeException("Erreur lors du traitement du paiement", e);
+        }
     }
 
     @Transactional
     public Payment updatePaymentStatus(String paymentId, String status, String agent) {
+        logger.info("Updating payment {} status to {} by agent {}", paymentId, status, agent);
+        
         Payment payment = paymentRepository.findById(paymentId)
                 .orElseThrow(() -> new IllegalArgumentException("Paiement non trouvé"));
 
-        if (status.equals("confirme")) {
+        String oldStatus = payment.getStatus();
+
+        if ("confirme".equals(status)) {
             payment.setDateValidation(LocalDateTime.now());
             Declaration declaration = payment.getDeclaration();
             if (declaration != null) {
@@ -71,10 +118,12 @@ public class PaymentService {
                 declaration.setUpdatedAt(LocalDateTime.now());
                 declarationRepository.save(declaration);
             }
-        } else if (status.equals("rejetee")) {
+        } else if ("rejetee".equals(status) && "confirme".equals(oldStatus)) {
+            // Rembourser l'utilisateur si le paiement était confirmé
             User user = payment.getUser();
             user.setBalance(user.getBalance() + payment.getPaymentAmount());
             userRepository.save(user);
+            logger.info("Refunded user {} with amount {}", user.getId(), payment.getPaymentAmount());
         }
 
         payment.setStatus(status);
@@ -82,21 +131,41 @@ public class PaymentService {
         return paymentRepository.save(payment);
     }
 
+    public Payment getPaymentById(String paymentId) {
+        return paymentRepository.findById(paymentId)
+                .orElseThrow(() -> new IllegalArgumentException("Paiement non trouvé"));
+    }
+
     public List<Payment> getUserPayments(Long userId) {
         return paymentRepository.findByUserId(userId);
     }
 
     public List<Payment> getPaymentsByStatus(String status) {
-        return status.equals("all") ? paymentRepository.findAll() : paymentRepository.findByStatus(status);
+        if ("all".equals(status)) {
+            return paymentRepository.findAll();
+        }
+        return paymentRepository.findByStatus(status);
     }
 
     public List<Payment> getAllPayments(String status, String search, LocalDate startDate, LocalDate endDate) {
-        List<Payment> payments = status == null || status.equals("all") ? paymentRepository.findAll() : paymentRepository.findByStatus(status);
+        List<Payment> payments;
+        
+        if (status == null || "all".equals(status)) {
+            payments = paymentRepository.findAll();
+        } else {
+            payments = paymentRepository.findByStatus(status);
+        }
 
         return payments.stream()
-                .filter(payment -> search == null || search.isEmpty() ||
-                        payment.getNif().contains(search) ||
-                        payment.getContribuable().toLowerCase().contains(search.toLowerCase()))
+                .filter(payment -> {
+                    if (search == null || search.trim().isEmpty()) {
+                        return true;
+                    }
+                    String searchLower = search.toLowerCase();
+                    return (payment.getNif() != null && payment.getNif().toLowerCase().contains(searchLower)) ||
+                           (payment.getContribuable() != null && payment.getContribuable().toLowerCase().contains(searchLower)) ||
+                           (payment.getTypeImpot() != null && payment.getTypeImpot().toLowerCase().contains(searchLower));
+                })
                 .filter(payment -> startDate == null || !payment.getDateCreation().toLocalDate().isBefore(startDate))
                 .filter(payment -> endDate == null || !payment.getDateCreation().toLocalDate().isAfter(endDate))
                 .collect(Collectors.toList());
@@ -104,59 +173,85 @@ public class PaymentService {
 
     @Transactional
     public User updateUserBalance(Long userId, Double amount, String action, String agent) {
+        logger.info("Updating balance for user {} by {} with amount {} (action: {})", userId, agent, amount, action);
+        
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("Utilisateur non trouvé"));
 
-        if (action.equals("add")) {
-            user.setBalance(user.getBalance() + amount);
-        } else if (action.equals("subtract") && user.getBalance() >= amount) {
-            user.setBalance(user.getBalance() - amount);
+        double oldBalance = user.getBalance();
+        double newBalance = oldBalance;
+
+        if ("add".equals(action)) {
+            newBalance = oldBalance + amount;
+        } else if ("subtract".equals(action)) {
+            if (oldBalance < amount) {
+                throw new IllegalArgumentException("Solde insuffisant pour effectuer cette opération");
+            }
+            newBalance = oldBalance - amount;
         } else {
-            throw new IllegalArgumentException("Solde insuffisant ou action invalide");
+            throw new IllegalArgumentException("Action invalide: " + action);
         }
 
-        return userRepository.save(user);
+        user.setBalance(newBalance);
+        User savedUser = userRepository.save(user);
+        
+        logger.info("User {} balance updated: {} -> {} by agent {}", userId, oldBalance, newBalance, agent);
+        
+        return savedUser;
     }
 
     public Map<String, Object> getPaymentStats() {
         Map<String, Object> stats = new HashMap<>();
         List<Payment> allPayments = paymentRepository.findAll();
 
-        long confirmedCount = allPayments.stream().filter(p -> "confirme".equals(p.getStatus())).count();
-        long pendingCount = allPayments.stream().filter(p -> "en_attente".equals(p.getStatus())).count();
-        long failedCount = allPayments.stream().filter(p -> "rejetee".equals(p.getStatus())).count();
-        double totalAmount = allPayments.stream().mapToDouble(Payment::getPaymentAmount).sum();
-        double confirmedAmount = allPayments.stream().filter(p -> "confirme".equals(p.getStatus())).mapToDouble(Payment::getPaymentAmount).sum();
-        double pendingAmount = allPayments.stream().filter(p -> "en_attente".equals(p.getStatus())).mapToDouble(Payment::getPaymentAmount).sum();
+        long confirmedCount = allPayments.stream()
+                .filter(p -> "confirme".equals(p.getStatus()))
+                .count();
+        long pendingCount = allPayments.stream()
+                .filter(p -> "en_attente".equals(p.getStatus()))
+                .count();
+        long failedCount = allPayments.stream()
+                .filter(p -> "rejetee".equals(p.getStatus()) || "echec".equals(p.getStatus()))
+                .count();
+        
+        double totalAmount = allPayments.stream()
+                .mapToDouble(Payment::getPaymentAmount)
+                .sum();
+        double confirmedAmount = allPayments.stream()
+                .filter(p -> "confirme".equals(p.getStatus()))
+                .mapToDouble(Payment::getPaymentAmount)
+                .sum();
+        double pendingAmount = allPayments.stream()
+                .filter(p -> "en_attente".equals(p.getStatus()))
+                .mapToDouble(Payment::getPaymentAmount)
+                .sum();
         
         List<User> allUsers = userRepository.findAll();
-        double totalBalance = allUsers.stream().mapToDouble(User::getBalance).sum();
-        long activeUsers = allUsers.stream().filter(u -> u.getBalance() > 0).count();
+        double totalBalance = allUsers.stream()
+                .mapToDouble(User::getBalance)
+                .sum();
+        long activeUsers = allUsers.stream()
+                .filter(u -> u.getBalance() > 0)
+                .count();
 
+        // Statistiques par type d'impôt
         Map<String, Double> recettes = new HashMap<>();
         recettes.put("tva", allPayments.stream()
-                .filter(p -> "TVA".equals(p.getTypeImpot()))
-                .mapToDouble(Payment::getPaymentAmount).sum());
+                .filter(p -> "TVA".equals(p.getTypeImpot()) && "confirme".equals(p.getStatus()))
+                .mapToDouble(Payment::getPaymentAmount)
+                .sum());
         recettes.put("irsa", allPayments.stream()
-                .filter(p -> "IRSA".equals(p.getTypeImpot()))
-                .mapToDouble(Payment::getPaymentAmount).sum());
+                .filter(p -> "IRSA".equals(p.getTypeImpot()) && "confirme".equals(p.getStatus()))
+                .mapToDouble(Payment::getPaymentAmount)
+                .sum());
         recettes.put("is", allPayments.stream()
-                .filter(p -> "IS".equals(p.getTypeImpot()))
-                .mapToDouble(Payment::getPaymentAmount).sum());
+                .filter(p -> "IS".equals(p.getTypeImpot()) && "confirme".equals(p.getStatus()))
+                .mapToDouble(Payment::getPaymentAmount)
+                .sum());
         recettes.put("ir", allPayments.stream()
-                .filter(p -> "IR".equals(p.getTypeImpot()))
-                .mapToDouble(Payment::getPaymentAmount).sum());
-
-        Map<String, Double> moyensPaiement = new HashMap<>();
-        moyensPaiement.put("mobileMoney", allPayments.stream()
-                .filter(p -> "Mobile Money".equals(p.getTypeImpot()))
-                .count() * 100.0 / (allPayments.size() == 0 ? 1 : allPayments.size()));
-        moyensPaiement.put("banque", allPayments.stream()
-                .filter(p -> "Banque".equals(p.getTypeImpot()))
-                .count() * 100.0 / (allPayments.size() == 0 ? 1 : allPayments.size()));
-        moyensPaiement.put("especes", allPayments.stream()
-                .filter(p -> "Espèces".equals(p.getTypeImpot()))
-                .count() * 100.0 / (allPayments.size() == 0 ? 1 : allPayments.size()));
+                .filter(p -> "IR".equals(p.getTypeImpot()) && "confirme".equals(p.getStatus()))
+                .mapToDouble(Payment::getPaymentAmount)
+                .sum());
 
         stats.put("confirmed", confirmedCount);
         stats.put("pending", pendingCount);
@@ -167,8 +262,9 @@ public class PaymentService {
         stats.put("totalBalance", totalBalance);
         stats.put("activeUsers", activeUsers);
         stats.put("recettes", recettes);
-        stats.put("moyensPaiement", moyensPaiement);
-        stats.put("evolution", new double[]{98, 105, 112, 108, 125, 132}); // Placeholder, replace with actual time-series data
+        
+        // Données d'évolution (exemple)
+        stats.put("evolution", new double[]{98, 105, 112, 108, 125, 132});
 
         return stats;
     }
