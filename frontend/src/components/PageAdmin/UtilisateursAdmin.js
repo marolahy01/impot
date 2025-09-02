@@ -32,7 +32,7 @@ const UtilisateursAdmin = () => {
   const fetchContribuables = async () => {
     try {
       setLoading(true);
-      const response = await axios.get(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/auth/users`, {
+      const response = await axios.get(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/users`, {
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
       });
       setContribuables(response.data.data.filter(user => !user.isAdmin));
@@ -73,7 +73,7 @@ const UtilisateursAdmin = () => {
         email: formData.email,
         telephone: formData.telephone,
         statut: formData.statut,
-        password: modalType === 'create' ? 'default123' : undefined // Default password for new users
+        password: modalType === 'create' ? 'default123' : undefined
       };
       if (modalType === 'create') {
         await axios.post(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/auth/user/register`, payload, {
@@ -81,7 +81,7 @@ const UtilisateursAdmin = () => {
         });
         alert('Utilisateur créé avec succès');
       } else if (modalType === 'edit') {
-        await axios.put(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/auth/users/${selectedUser.id}`, payload, {
+        await axios.put(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/users/${selectedUser.id}`, payload, {
           headers: { Authorization: `Bearer ${token}` }
         });
         alert('Utilisateur mis à jour avec succès');
@@ -99,7 +99,7 @@ const UtilisateursAdmin = () => {
     if (!window.confirm('Voulez-vous vraiment supprimer cet utilisateur ?')) return;
     try {
       setLoading(true);
-      await axios.delete(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/auth/users/${userId}`, {
+      await axios.delete(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/users/${userId}`, {
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
       });
       alert('Utilisateur supprimé avec succès');
@@ -119,8 +119,13 @@ const UtilisateursAdmin = () => {
         setErrors({ balanceUpdate: 'Montant invalide' });
         return;
       }
-      const payload = { amount, action: balanceUpdate.action };
-      await axios.post(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/auth/users/${selectedUser.id}/balance`, payload, {
+      const payload = { 
+        userId: selectedUser.id, 
+        amount, 
+        action: balanceUpdate.action, 
+        agent: 'admin' 
+      };
+      await axios.post(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/payments/balance`, payload, {
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
       });
       alert('Solde mis à jour avec succès');
@@ -133,22 +138,20 @@ const UtilisateursAdmin = () => {
     }
   };
 
-  const handleSearch = (e) => {
-    setSearchTerm(e.target.value);
-  };
-
-  const handleStatusFilter = (e) => {
-    setStatusFilter(e.target.value);
-  };
-
-  const handleRoleFilter = (e) => {
-    setRoleFilter(e.target.value);
-  };
-
   const handleOpenModal = (type, user = null) => {
     setModalType(type);
     setSelectedUser(user);
-    if (user && type !== 'balance') {
+    if (type === 'create') {
+      setFormData({
+        nif: '',
+        nom: '',
+        prenom: '',
+        email: '',
+        telephone: '',
+        statut: 'Actif',
+        balance: 0
+      });
+    } else if (user) {
       setFormData({
         nif: user.nif || '',
         nom: user.nom || '',
@@ -158,9 +161,8 @@ const UtilisateursAdmin = () => {
         statut: user.statut || 'Actif',
         balance: user.balance || 0
       });
-    } else if (type === 'balance') {
-      setBalanceUpdate({ amount: '', action: 'add' });
     }
+    setBalanceUpdate({ amount: '', action: 'add' });
     setErrors({});
     setShowModal(true);
   };
@@ -169,56 +171,48 @@ const UtilisateursAdmin = () => {
     setShowModal(false);
     setModalType('');
     setSelectedUser(null);
-    setFormData({ nif: '', nom: '', prenom: '', email: '', telephone: '', statut: 'Actif', balance: 0 });
-    setBalanceUpdate({ amount: '', action: 'add' });
     setErrors({});
   };
 
-  const filteredContribuables = contribuables.filter(user => {
-    const matchesSearch = !searchTerm || 
-      user.nif?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      user.nom?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      user.prenoms?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      user.email?.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = !statusFilter || user.statut === statusFilter;
-    const matchesRole = !roleFilter || (roleFilter === 'client' && !user.isAdmin) || (roleFilter === 'admin' && user.isAdmin);
-    return matchesSearch && matchesStatus && matchesRole;
-  });
+  const filteredContribuables = contribuables.filter(user =>
+    (user.nom?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+     user.prenoms?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+     user.nif?.includes(searchTerm) ||
+     user.email?.toLowerCase().includes(searchTerm.toLowerCase())) &&
+    (statusFilter ? user.statut === statusFilter : true)
+  );
 
-  const renderContribuablesTab = () => (
-    <div className="tab-pane">
-      <div className="controls">
-        <div className="search-bar">
-          <FaSearch className="search-icon" />
-          <input
-            type="text"
-            placeholder="Rechercher par NIF, nom, prénom ou email"
-            value={searchTerm}
-            onChange={handleSearch}
-          />
-        </div>
+  const renderContribuablesTab = () => {
+    return (
+      <div className="contribuables-tab">
         <div className="filters">
-          <select value={statusFilter} onChange={handleStatusFilter}>
-            <option value="">Tous statuts</option>
-            <option value="Actif">Actif</option>
-            <option value="Suspendu">Suspendu</option>
-            <option value="Bloqué">Bloqué</option>
-          </select>
-          <select value={roleFilter} onChange={handleRoleFilter}>
-            <option value="">Tous rôles</option>
-            <option value="client">Contribuables</option>
-            <option value="admin">Administrateurs</option>
-          </select>
-          <button className="add-user-btn" onClick={() => handleOpenModal('create')}>
-            <FaUserPlus /> Ajouter un contribuable
+          <div className="search-bar">
+            <FaSearch />
+            <input
+              type="text"
+              placeholder="Rechercher par nom, NIF, email..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
+          <div className="filter-group">
+            <label>Statut:</label>
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+              <option value="">Tous</option>
+              <option value="Actif">Actif</option>
+              <option value="Suspendu">Suspendu</option>
+              <option value="Bloqué">Bloqué</option>
+            </select>
+          </div>
+          <button className="btn-add" onClick={() => handleOpenModal('create')}>
+            <FaUserPlus /> Ajouter Contribuable
           </button>
         </div>
-      </div>
-
-      {loading ? (
-        <div className="loading">Chargement...</div>
-      ) : (
-        <div className="table-container">
+        {loading ? (
+          <div className="loading">
+            <FaSpinner className="spinner" /> Chargement...
+          </div>
+        ) : (
           <table className="users-table">
             <thead>
               <tr>
@@ -240,36 +234,30 @@ const UtilisateursAdmin = () => {
                   <td>{user.prenoms}</td>
                   <td>{user.email}</td>
                   <td>{user.telephone}</td>
+                  <td>{user.statut}</td>
+                  <td>{user.balance?.toFixed(2)}</td>
                   <td>
-                    <span className={`status-badge ${user.statut?.toLowerCase()}`}>
-                      {user.statut}
-                    </span>
-                  </td>
-                  <td>{user.balance?.toFixed(2)} MGA</td>
-                  <td>
-                    <div className="action-buttons">
-                      <button className="action-btn view" title="Voir" onClick={() => handleOpenModal('view', user)}>
-                        <FaEye />
-                      </button>
-                      <button className="action-btn edit" title="Modifier" onClick={() => handleOpenModal('edit', user)}>
-                        <FaEdit />
-                      </button>
-                      <button className="action-btn balance" title="Gérer solde" onClick={() => handleOpenModal('balance', user)}>
-                        <FaCreditCard />
-                      </button>
-                      <button className="action-btn delete" title="Supprimer" onClick={() => handleDeleteUser(user.id)}>
-                        <FaUserTimes />
-                      </button>
-                    </div>
+                    <button className="action-btn" onClick={() => handleOpenModal('view', user)}>
+                      <FaEye />
+                    </button>
+                    <button className="action-btn" onClick={() => handleOpenModal('edit', user)}>
+                      <FaEdit />
+                    </button>
+                    <button className="action-btn" onClick={() => handleOpenModal('balance', user)}>
+                      <FaCreditCard />
+                    </button>
+                    <button className="action-btn delete" onClick={() => handleDeleteUser(user.id)}>
+                      <FaUserTimes />
+                    </button>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
-      )}
-    </div>
-  );
+        )}
+      </div>
+    );
+  };
 
   const renderModal = () => {
     if (!showModal) return null;
@@ -277,20 +265,19 @@ const UtilisateursAdmin = () => {
       <div className="modal-overlay">
         <div className="modal">
           <h2>
-            {modalType === 'view' ? 'Détails du contribuable' :
-             modalType === 'edit' ? 'Modifier le contribuable' :
-             modalType === 'create' ? 'Nouveau contribuable' :
-             'Gérer le solde'}
+            {modalType === 'view' && 'Détails du Contribuable'}
+            {modalType === 'edit' && 'Modifier Contribuable'}
+            {modalType === 'create' && 'Ajouter Contribuable'}
+            {modalType === 'balance' && 'Mettre à jour le Solde'}
           </h2>
           {modalType === 'balance' ? (
             <div className="modal-content">
               <div className="form-group">
-                <label>Montant (MGA)</label>
+                <label>Montant</label>
                 <input
                   type="number"
                   value={balanceUpdate.amount}
                   onChange={(e) => setBalanceUpdate({ ...balanceUpdate, amount: e.target.value })}
-                  placeholder="0.00"
                 />
                 {errors.balanceUpdate && <span className="error">{errors.balanceUpdate}</span>}
               </div>
