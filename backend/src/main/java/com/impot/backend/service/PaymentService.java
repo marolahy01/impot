@@ -13,8 +13,7 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
-import java.util.stream.Collectors;
+
 
 @Service
 public class PaymentService {
@@ -30,33 +29,33 @@ public class PaymentService {
     }
 
     @Transactional
-    public Payment createPayment(Long userId, Integer declarationId, String typeImpot, Double amount, String method) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("Utilisateur non trouvé"));
-        Declaration declaration = declarationRepository.findById(declarationId)
-                .orElseThrow(() -> new IllegalArgumentException("Déclaration non trouvée"));
+    public Payment processPayment(String paymentId) {
+        Payment payment = paymentRepository.findById(paymentId)
+                .orElseThrow(() -> new IllegalArgumentException("Paiement non trouvé"));
 
-        if (user.getBalance() < amount) {
+        Declaration declaration = payment.getDeclaration();
+        if (!declaration.getStatus().equals("validee")) {
+            throw new IllegalArgumentException("La déclaration doit être validée avant le paiement");
+        }
+
+        User user = payment.getUser();
+        if (user.getBalance() < payment.getPaymentAmount()) {
             throw new IllegalArgumentException("Solde insuffisant");
         }
 
-        Payment payment = new Payment();
-        payment.setId("PAY-" + UUID.randomUUID().toString().substring(0, 8));
-        payment.setContribuable(user.getNom() + " " + user.getPrenoms());
-        payment.setNif(user.getNif());
-        payment.setTypeImpot(typeImpot);
-        payment.setMethodePaiement(method);
-        payment.setReference(method.toUpperCase().substring(0, 3) + System.currentTimeMillis());
-        payment.setPaymentAmount(amount);
-        payment.setDateCreation(LocalDateTime.now());
-        payment.setStatus("en_attente");
-        payment.setCreatedAt(LocalDateTime.now());
-        payment.setUpdatedAt(LocalDateTime.now());
-        payment.setUser(user);
-        payment.setDeclaration(declaration);
-
-        user.setBalance(user.getBalance() - amount);
+        // Deduct from user balance
+        user.setBalance(user.getBalance() - payment.getPaymentAmount());
         userRepository.save(user);
+
+        // Update payment status to confirmed
+        payment.setStatus("confirme");
+        payment.setDateValidation(LocalDateTime.now());
+        payment.setUpdatedAt(LocalDateTime.now());
+
+        // Update declaration status to paid
+        declaration.setStatus("payee");
+        declaration.setUpdatedAt(LocalDateTime.now());
+        declarationRepository.save(declaration);
 
         return paymentRepository.save(payment);
     }
@@ -119,6 +118,10 @@ public class PaymentService {
         double totalAmount = allPayments.stream().mapToDouble(Payment::getPaymentAmount).sum();
         double confirmedAmount = allPayments.stream().filter(p -> "confirme".equals(p.getStatus())).mapToDouble(Payment::getPaymentAmount).sum();
         double pendingAmount = allPayments.stream().filter(p -> "en_attente".equals(p.getStatus())).mapToDouble(Payment::getPaymentAmount).sum();
+        
+        List<User> allUsers = userRepository.findAll();
+        double totalBalance = allUsers.stream().mapToDouble(User::getBalance).sum();
+        long activeUsers = allUsers.stream().filter(u -> u.getBalance() > 0).count();
 
         stats.put("confirmed", confirmedCount);
         stats.put("pending", pendingCount);
@@ -126,12 +129,8 @@ public class PaymentService {
         stats.put("totalAmount", totalAmount);
         stats.put("confirmedAmount", confirmedAmount);
         stats.put("pendingAmount", pendingAmount);
-
-        Map<String, Long> methodCount = allPayments.stream()
-                .collect(Collectors.groupingBy(Payment::getMethodePaiement, Collectors.counting()));
-        stats.put("paymentMethodStats", methodCount.entrySet().stream()
-                .map(e -> Map.of("name", e.getKey(), "value", e.getValue()))
-                .collect(Collectors.toList()));
+        stats.put("totalBalance", totalBalance);
+        stats.put("activeUsers", activeUsers);
 
         return stats;
     }

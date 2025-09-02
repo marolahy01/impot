@@ -20,9 +20,6 @@ public class Payment {
     @Column(name = "type_impot")
     private String typeImpot;
 
-    @Column(name = "methode_paiement")
-    private String methodePaiement;
-
     @Column(name = "reference")
     private String reference;
 
@@ -64,9 +61,6 @@ public class Payment {
 
     public String getTypeImpot() { return typeImpot; }
     public void setTypeImpot(String typeImpot) { this.typeImpot = typeImpot; }
-
-    public String getMethodePaiement() { return methodePaiement; }
-    public void setMethodePaiement(String methodePaiement) { this.methodePaiement = methodePaiement; }
 
     public String getReference() { return reference; }
     public void setReference(String reference) { this.reference = reference; }

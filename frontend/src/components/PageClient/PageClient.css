@@ -1,21 +1,24 @@
-:root {
-  --background-dark: #0a0f1c;
-  --background-light: #1a1f35;
-  --text-primary: #f1f5f9;
+/* PageClient.css - Aligned with Payments.css glassmorphism style */
+.page-client {
+  --primary-blue: #667eea;
+  --primary-purple: #764ba2;
+  --text-primary: #ffffff;
+  --text-secondary: #e2e8f0;
+  --background-glass: rgba(255, 255, 255, 0.15);
+  --border-color: rgba(255, 255, 255, 0.2);
 }
 
 .page-client {
   min-height: 100vh;
-  background: var(--background-dark);
+  background: linear-gradient(135deg, var(--primary-blue) 0%, var(--primary-purple) 100%);
   display: flex;
   flex-direction: column;
 }
 
 .main-content {
-  margin-top: 70px; /* Match topbar height */
+  margin-top: 70px;
   flex: 1;
   padding: 2rem;
-  background: linear-gradient(135deg, var(--background-dark) 0%, var(--background-light) 100%);
 }
 
 @media (max-width: 768px) {

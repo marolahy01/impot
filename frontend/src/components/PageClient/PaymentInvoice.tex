@@ -1,0 +1,59 @@
+\documentclass[a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{booktabs}
+\geometry{a4paper, margin=1in}
+\title{Facture de Paiement}
+\author{Gestion Impôts}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\section*{Facture de Paiement}
+\vspace{10pt}
+
+\noindent
+{\large \textbf{Gestion Impôts}} \\
+Votre partenaire fiscal de confiance \\
+Adresse: 123 Rue Principale, Antananarivo, Madagascar \\
+Téléphone: +261 20 123 456 789 \\
+Email: contact@gestionimpots.mg
+
+\vspace{20pt}
+
+\noindent
+\textbf{Facture pour: Utilisateur ID [UserID]} \\
+Date: \today
+
+\vspace{20pt}
+
+\begin{center}
+\textbf{Détails du Paiement}
+\end{center}
+
+\begin{tabular}{>{\raggedright\arraybackslash}p{6cm} >{\raggedright\arraybackslash}p{6cm}}
+\toprule
+\textbf{Champ} & \textbf{Valeur} \\
+\midrule
+Type d'impôt & [PaymentType] \\
+Montant & [PaymentAmount] \\
+Date de validation & [PaymentDate] \\
+Statut & [PaymentStatus] \\
+\bottomrule
+\end{tabular}
+
+\vspace{20pt}
+
+[ValidatedSection]
+
+\vspace{20pt}
+
+\noindent
+\textbf{Remerciements:} Merci pour votre paiement. Veuillez conserver cette facture pour vos archives.
+
+\end{document}

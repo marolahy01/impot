@@ -123,7 +123,6 @@ const PayementAdmin = () => {
           nif: p.nif,
           montant: p.paymentAmount,
           typeImpot: p.typeImpot,
-          methodePaiement: p.methodePaiement,
           reference: p.reference,
           dateCreation: p.dateCreation,
           dateValidation: p.dateValidation,
@@ -181,9 +180,6 @@ const PayementAdmin = () => {
       );
     }
 
-    if (filterMethod !== 'all') {
-      filtered = filtered.filter(p => p.methodePaiement === filterMethod);
-    }
 
     if (filterPeriod !== 'all') {
       const now = new Date();
@@ -249,7 +245,6 @@ const PayementAdmin = () => {
         NIF: p.nif,
         Montant: formatAmount(p.montant),
         'Type Impôt': p.typeImpot,
-        Méthode: p.methodePaiement,
         Référence: p.reference,
         Date: new Date(p.dateCreation).toLocaleDateString('fr-FR'),
         Statut: p.status === 'confirme' ? 'Confirmé' : p.status === 'en_attente' ? 'En attente' : 'Échoué'
@@ -269,7 +264,6 @@ const PayementAdmin = () => {
         NIF: p.nif,
         Montant: p.montant,
         'Type Impôt': p.typeImpot,
-        Méthode: p.methodePaiement,
         Référence: p.reference,
         Date: new Date(p.dateCreation).toLocaleDateString('fr-FR'),
         Statut: p.status === 'confirme' ? 'Confirmé' : p.status === 'en_attente' ? 'En attente' : 'Échoué'
@@ -505,13 +499,7 @@ const PayementAdmin = () => {
                       </span>
                     </td>
                     <td>
-                      <div className="method-info">
-                        <span className="method-icon">{getMethodIcon(paiement.methodePaiement)}</span>
-                        <div className="method-details">
-                          <span className="method-name">{paiement.methodePaiement}</span>
-                          <span className="method-number">{getMethodNumber(paiement.methodePaiement)}</span>
-                        </div>
-                      </div>
+
                     </td>
                     <td className="ref-cell">{paiement.reference}</td>
                     <td>{new Date(paiement.dateCreation).toLocaleDateString('fr-FR')}</td>

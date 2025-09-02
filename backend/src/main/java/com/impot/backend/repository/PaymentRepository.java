@@ -16,6 +16,4 @@ public interface PaymentRepository extends JpaRepository<Payment, String> {
     @Query("SELECT p FROM Payment p WHERE p.status = :status AND p.user.id = :userId")
     List<Payment> findByStatusAndUserId(@Param("status") String status, @Param("userId") Long userId);
 
-    @Query("SELECT p.methodePaiement, COUNT(p) as count FROM Payment p GROUP BY p.methodePaiement")
-    List<Object[]> countByPaymentMethod();
 }

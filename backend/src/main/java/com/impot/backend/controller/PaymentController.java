@@ -14,7 +14,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-
 @RestController
 @RequestMapping("/api")
 public class PaymentController {
@@ -28,30 +27,21 @@ public class PaymentController {
         this.userRepository = userRepository;
     }
 
-    @PostMapping("/payments")
-    public ResponseEntity<?> createPayment(@RequestBody PaymentRequest request,
-                                           @RequestHeader(value = "Authorization", required = false) String authHeader) {
-        logger.info("Received payment creation request: {}", request);
+    @PostMapping("/payments/{paymentId}/process")
+    public ResponseEntity<?> processPayment(@PathVariable String paymentId,
+                                          @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        logger.info("Processing payment: {}", paymentId);
         try {
             if (authHeader == null || !authHeader.startsWith("Bearer ")) {
                 throw new IllegalArgumentException("Token manquant ou invalide");
             }
-            if (!isValidPaymentMethod(request.getMethod())) {
-                throw new IllegalArgumentException("Méthode de paiement invalide. Utilisez : Airtel Money, MVola, Orange Money, PayPal, ou BankCard");
-            }
-            Payment payment = paymentService.createPayment(
-                    request.getUserId(),
-                    request.getDeclarationId(),
-                    request.getTypeImpot(),
-                    request.getAmount(),
-                    request.getMethod()
-            );
-            // Include dueDate in the response
+            
+            Payment payment = paymentService.processPayment(paymentId);
+            
             Map<String, Object> paymentResponse = Map.of(
                 "id", payment.getId(),
                 "typeImpot", payment.getTypeImpot(),
                 "paymentAmount", payment.getPaymentAmount(),
-                "methodePaiement", payment.getMethodePaiement(),
                 "status", payment.getStatus(),
                 "dateCreation", payment.getDateCreation(),
                 "dateValidation", payment.getDateValidation(),
@@ -60,9 +50,10 @@ public class PaymentController {
                     "dueDate", payment.getDeclaration().getDeadlineDate()
                 )
             );
-            return ResponseEntity.ok(new Response("Paiement créé avec succès", true, paymentResponse));
+            
+            return ResponseEntity.ok(new Response("Paiement traité avec succès", true, paymentResponse));
         } catch (Exception e) {
-            logger.error("Payment creation failed: {}", e.getMessage());
+            logger.error("Payment processing failed: {}", e.getMessage());
             return ResponseEntity.badRequest().body(new Response(e.getMessage(), false));
         }
     }
@@ -77,7 +68,6 @@ public class PaymentController {
                 "id", payment.getId(),
                 "typeImpot", payment.getTypeImpot(),
                 "paymentAmount", payment.getPaymentAmount(),
-                "methodePaiement", payment.getMethodePaiement(),
                 "status", payment.getStatus(),
                 "dateCreation", payment.getDateCreation(),
                 "dateValidation", payment.getDateValidation(),
@@ -102,13 +92,12 @@ public class PaymentController {
                     "id", payment.getId(),
                     "typeImpot", payment.getTypeImpot(),
                     "paymentAmount", payment.getPaymentAmount(),
-                    "methodePaiement", payment.getMethodePaiement(),
                     "status", payment.getStatus(),
                     "dateCreation", payment.getDateCreation(),
-                    "dateValidation", payment.getDateValidation(),
+                    "dateValidation", payment.getDateValidation() != null ? payment.getDateValidation() : "",
                     "declaration", Map.of(
                         "id", payment.getDeclaration().getId(),
-                        "dueDate", payment.getDeclaration().getDeadlineDate()
+                        "dueDate", payment.getDeclaration().getDeadlineDate() != null ? payment.getDeclaration().getDeadlineDate() : ""
                     )
                 ))
                 .collect(Collectors.toList());
@@ -166,21 +155,6 @@ public class PaymentController {
         }
     }
 
-    // DTOs internes
-    @Data
-    static class PaymentRequest {
-        private Long userId;
-        private Integer declarationId;
-        private String typeImpot;
-        private Double amount;
-        private String method;
-
-        public boolean isValidPaymentMethod(String method) {
-            return "Airtel Money".equals(method) || "MVola".equals(method) || "Orange Money".equals(method) ||
-                   "PayPal".equals(method) || "BankCard".equals(method);
-        }
-    }
-
     @Data
     static class StatusUpdateRequest {
         private String status;
@@ -211,9 +185,5 @@ public class PaymentController {
             this.success = success;
             this.data = data;
         }
-    }
-
-    private boolean isValidPaymentMethod(String method) {
-        return new PaymentRequest().isValidPaymentMethod(method);
     }
 }

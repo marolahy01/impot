@@ -86,7 +86,7 @@ function NewDeclaration() {
       tax = taxableIncome * 0.1;
     }
     
-    const vatRate = 0.2; // 20% VAT rate
+    const vatRate = 0.2;
     const vat = taxableIncome * vatRate;
     
     setCalculatedTax(tax);
@@ -200,45 +200,40 @@ function NewDeclaration() {
     }
   };
 
-  const handlePrint = () => {
-    const printContent = `
-      <h2>Récapitulatif de la Déclaration</h2>
-      <p><strong>Type:</strong> ${formData.declarationType}</p>
-      <p><strong>Période:</strong> ${formData.periode}</p>
-      <p><strong>Total des revenus:</strong> ${formData.incomes.reduce((sum, income) => sum + parseFloat(income.amount || 0), 0).toFixed(2)} MGA</p>
-      <p><strong>Total des déductions:</strong> ${formData.deductions.reduce((sum, deduction) => sum + parseFloat(deduction.amount || 0), 0).toFixed(2)} MGA</p>
-      <p><strong>Impôt calculé:</strong> ${calculatedTax.toFixed(2)} MGA</p>
-      <p><strong>TVA calculée:</strong> ${calculatedVAT.toFixed(2)} MGA</p>
-      <p><strong>Description:</strong> ${formData.description || 'Aucune'}</p>
-    `;
-    const printWindow = window.open('', '_blank');
-    printWindow.document.write(`
-      <html>
-        <head><title>Impression Déclaration</title></head>
-        <body>${printContent}</body>
-      </html>
-    `);
-    printWindow.document.close();
-    printWindow.print();
-  };
-
   return (
     <div className="new-declaration">
       <div className="declaration-container">
-        <div className="declaration-header">
+        <motion.div
+          className="declaration-header"
+          initial={{ opacity: 0, y: -20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5 }}
+        >
           <h1>Nouvelle Déclaration</h1>
-          <p>Complétez les étapes ci-dessous pour soumettre votre déclaration</p>
-        </div>
+          <p>Complétez votre déclaration fiscale en quelques étapes</p>
+        </motion.div>
 
         {draftSaved && (
           <motion.div
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
             className="draft-success"
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: 20 }}
+            transition={{ duration: 0.3 }}
           >
             <FaCheckCircle className="success-icon" />
-            <span>Brouillon sauvegardé avec succès !</span>
+            Brouillon sauvegardé avec succès !
+          </motion.div>
+        )}
+
+        {apiError && (
+          <motion.div
+            className="error-message"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.3 }}
+          >
+            {apiError}
           </motion.div>
         )}
 
@@ -258,47 +253,24 @@ function NewDeclaration() {
         </div>
 
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
           className="form-content"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.5 }}
         >
-          {apiError && <div className="error-message">{apiError}</div>}
-
           {isSubmitted ? (
-            <motion.div
-              initial={{ scale: 0.8, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ duration: 0.5 }}
-              className="success-card"
-            >
+            <div className="success-card">
               <FaCheckCircle className="success-icon" />
               <h1>Déclaration soumise avec succès !</h1>
-              <p>Votre déclaration a été enregistrée et sera traitée prochainement.</p>
+              <p>Votre déclaration a été enregistrée et sera traitée sous peu.</p>
               <div className="success-actions">
-                <button className="btn print-btn" onClick={handlePrint}>
-                  <FaFileAlt /> Imprimer le récapitulatif
-                </button>
-                <button
-                  className="btn new-declaration-btn"
-                  onClick={() => {
-                    setIsSubmitted(false);
-                    setCurrentStep(1);
-                    setFormData({
-                      incomes: [{ type: 'Salaire', amount: '', description: '' }],
-                      deductions: [{ type: 'Frais professionnels', amount: '', description: '' }],
-                      declarationType: 'revenu',
-                      periode: '2025',
-                      description: ''
-                    });
-                  }}
-                >
+                <button className="new-declaration-btn" onClick={() => setIsSubmitted(false)}>
                   <FaPlus /> Nouvelle déclaration
                 </button>
               </div>
-            </motion.div>
+            </div>
           ) : (
-            <>
+            <div>
               {currentStep === 1 && (
                 <div className="step-section">
                   <div className="section-header">
@@ -307,15 +279,42 @@ function NewDeclaration() {
                       <FaPlus /> Ajouter un revenu
                     </button>
                   </div>
+                  <div className="form-group">
+                    <label>Type de déclaration</label>
+                    <select
+                      value={formData.declarationType}
+                      onChange={(e) => handleInputChange(null, 'declarationType', e.target.value)}
+                    >
+                      <option value="revenu">Revenu</option>
+                      <option value="tva">TVA</option>
+                    </select>
+                    {validationErrors.declarationType && (
+                      <span className="error-text">{validationErrors.declarationType}</span>
+                    )}
+                  </div>
+                  <div className="form-group">
+                    <label>Période</label>
+                    <select
+                      value={formData.periode}
+                      onChange={(e) => handleInputChange(null, 'periode', e.target.value)}
+                    >
+                      <option value="2025">2025</option>
+                      <option value="2024">2024</option>
+                      <option value="2023">2023</option>
+                    </select>
+                    {validationErrors.periode && (
+                      <span className="error-text">{validationErrors.periode}</span>
+                    )}
+                  </div>
                   <div className="items-list">
                     {formData.incomes.map((income, index) => (
                       <div key={index} className="item-card">
                         <div className="item-form">
                           <select
                             value={income.type}
-                            onChange={e => handleInputChange('incomes', 'type', e.target.value, index)}
+                            onChange={(e) => handleInputChange('incomes', 'type', e.target.value, index)}
                           >
-                            {incomeTypes.map(type => (
+                            {incomeTypes.map((type) => (
                               <option key={type} value={type}>{type}</option>
                             ))}
                           </select>
@@ -323,13 +322,13 @@ function NewDeclaration() {
                             type="number"
                             placeholder="Montant (MGA)"
                             value={income.amount}
-                            onChange={e => handleInputChange('incomes', 'amount', e.target.value, index)}
+                            onChange={(e) => handleInputChange('incomes', 'amount', e.target.value, index)}
                           />
                           <input
                             type="text"
                             placeholder="Description"
                             value={income.description}
-                            onChange={e => handleInputChange('incomes', 'description', e.target.value, index)}
+                            onChange={(e) => handleInputChange('incomes', 'description', e.target.value, index)}
                           />
                           {formData.incomes.length > 1 && (
                             <button className="remove-btn" onClick={() => removeItem('incomes', index)}>
@@ -342,29 +341,6 @@ function NewDeclaration() {
                         )}
                       </div>
                     ))}
-                  </div>
-                  <div className="general-info">
-                    <h3>Informations générales</h3>
-                    <select
-                      value={formData.declarationType}
-                      onChange={e => handleInputChange(null, 'declarationType', e.target.value)}
-                    >
-                      <option value="revenu">Revenu</option>
-                      <option value="tva">TVA</option>
-                      <option value="autre">Autre</option>
-                    </select>
-                    <input
-                      type="text"
-                      placeholder="Période (ex. 2025-01)"
-                      value={formData.periode}
-                      onChange={e => handleInputChange(null, 'periode', e.target.value)}
-                    />
-                    {validationErrors.declarationType && (
-                      <span className="error-text">{validationErrors.declarationType}</span>
-                    )}
-                    {validationErrors.periode && (
-                      <span className="error-text">{validationErrors.periode}</span>
-                    )}
                   </div>
                 </div>
               )}
@@ -382,9 +358,9 @@ function NewDeclaration() {
                         <div className="item-form">
                           <select
                             value={deduction.type}
-                            onChange={e => handleInputChange('deductions', 'type', e.target.value, index)}
+                            onChange={(e) => handleInputChange('deductions', 'type', e.target.value, index)}
                           >
-                            {deductionTypes.map(type => (
+                            {deductionTypes.map((type) => (
                               <option key={type} value={type}>{type}</option>
                             ))}
                           </select>
@@ -392,13 +368,13 @@ function NewDeclaration() {
                             type="number"
                             placeholder="Montant (MGA)"
                             value={deduction.amount}
-                            onChange={e => handleInputChange('deductions', 'amount', e.target.value, index)}
+                            onChange={(e) => handleInputChange('deductions', 'amount', e.target.value, index)}
                           />
                           <input
                             type="text"
                             placeholder="Description"
                             value={deduction.description}
-                            onChange={e => handleInputChange('deductions', 'description', e.target.value, index)}
+                            onChange={(e) => handleInputChange('deductions', 'description', e.target.value, index)}
                           />
                           {formData.deductions.length > 1 && (
                             <button className="remove-btn" onClick={() => removeItem('deductions', index)}>
@@ -420,7 +396,7 @@ function NewDeclaration() {
                     <h3>Description additionnelle</h3>
                     <textarea
                       value={formData.description}
-                      onChange={e => handleInputChange(null, 'description', e.target.value)}
+                      onChange={(e) => handleInputChange(null, 'description', e.target.value)}
                       placeholder="Description optionnelle de la déclaration"
                     />
                   </div>
@@ -485,7 +461,7 @@ function NewDeclaration() {
                   </div>
                 </div>
               )}
-            </>
+            </div>
           )}
         </motion.div>
 
