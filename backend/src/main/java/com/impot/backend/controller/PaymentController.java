@@ -28,10 +28,11 @@ import java.io.ByteArrayOutputStream;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api")
+@RequestMapping("/api/payments")
 public class PaymentController {
 
     private static final Logger logger = LoggerFactory.getLogger(PaymentController.class);
@@ -45,7 +46,45 @@ public class PaymentController {
         this.passwordEncoder = passwordEncoder;
     }
 
-    @PostMapping("/payments/{paymentId}/process")
+    // ENDPOINT PRINCIPAL: Récupérer les paiements d'un utilisateur
+    @GetMapping("/user/{userId}")
+    public ResponseEntity<?> getUserPayments(@PathVariable Long userId,
+                                           @RequestHeader("Authorization") String authHeader) {
+        logger.info("Fetching payments for user: {}", userId);
+        try {
+            if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+                return ResponseEntity.badRequest().body(new Response("Token manquant ou invalide", false));
+            }
+
+            String token = authHeader.substring(7);
+            User requestingUser = userRepository.findByToken(token)
+                    .orElseThrow(() -> new IllegalArgumentException("Utilisateur non authentifié"));
+
+            // Vérifier que l'utilisateur demande ses propres paiements ou est admin
+            if (!requestingUser.getId().equals(userId) && !requestingUser.isAdmin()) {
+                logger.warn("User {} attempted to access payments for user {}", requestingUser.getId(), userId);
+                return ResponseEntity.status(403).body(new Response("Accès non autorisé", false));
+            }
+
+            // Vérifier que l'utilisateur cible existe
+            User targetUser = userRepository.findById(userId)
+                    .orElseThrow(() -> new IllegalArgumentException("Utilisateur cible non trouvé"));
+
+            List<Payment> payments = paymentService.getUserPayments(userId);
+            
+            logger.info("Found {} payments for user {}", payments.size(), userId);
+            
+            return ResponseEntity.ok(new Response("Paiements récupérés avec succès", true, payments));
+        } catch (IllegalArgumentException e) {
+            logger.error("Validation error fetching user payments for userId {}: {}", userId, e.getMessage());
+            return ResponseEntity.badRequest().body(new Response(e.getMessage(), false));
+        } catch (Exception e) {
+            logger.error("Unexpected error fetching user payments for userId {}: {}", userId, e.getMessage(), e);
+            return ResponseEntity.status(500).body(new Response("Erreur interne du serveur", false));
+        }
+    }
+
+    @PostMapping("/{paymentId}/process")
     public ResponseEntity<?> processPayment(@PathVariable String paymentId,
                                            @RequestHeader(value = "Authorization", required = false) String authHeader,
                                            @RequestBody Map<String, String> requestBody) {
@@ -72,6 +111,11 @@ public class PaymentController {
             Payment existingPayment = paymentService.getPaymentById(paymentId);
             if (existingPayment == null) {
                 return ResponseEntity.badRequest().body(new Response("Paiement non trouvé", false));
+            }
+
+            // Vérifier que le paiement appartient à l'utilisateur
+            if (!existingPayment.getUser().getId().equals(user.getId())) {
+                return ResponseEntity.status(403).body(new Response("Paiement non autorisé", false));
             }
 
             // Vérifier que le statut est correct
@@ -107,11 +151,11 @@ public class PaymentController {
             return ResponseEntity.badRequest().body(new Response(e.getMessage(), false));
         } catch (Exception e) {
             logger.error("Unexpected error processing payment {}: {}", paymentId, e.getMessage(), e);
-            return ResponseEntity.badRequest().body(new Response("Erreur lors du traitement du paiement", false));
+            return ResponseEntity.status(500).body(new Response("Erreur lors du traitement du paiement", false));
         }
     }
 
-    @GetMapping("/payments/{paymentId}/invoice")
+    @GetMapping("/{paymentId}/invoice")
     public ResponseEntity<?> getPaymentInvoice(@PathVariable String paymentId,
                                               @RequestHeader("Authorization") String authHeader) {
         logger.info("Generating invoice for payment: {}", paymentId);
@@ -119,7 +163,18 @@ public class PaymentController {
             if (authHeader == null || !authHeader.startsWith("Bearer ")) {
                 throw new IllegalArgumentException("Token manquant ou invalide");
             }
+            
+            String token = authHeader.substring(7);
+            User requestingUser = userRepository.findByToken(token)
+                    .orElseThrow(() -> new IllegalArgumentException("Utilisateur non authentifié"));
+
             Payment payment = paymentService.getPaymentById(paymentId);
+            
+            // Vérifier que l'utilisateur peut accéder à cette facture
+            if (!payment.getUser().getId().equals(requestingUser.getId()) && !requestingUser.isAdmin()) {
+                throw new IllegalArgumentException("Accès non autorisé à cette facture");
+            }
+            
             byte[] pdfBytes = generateInvoicePDF(payment);
             ByteArrayResource resource = new ByteArrayResource(pdfBytes);
             return ResponseEntity.ok()
@@ -127,9 +182,12 @@ public class PaymentController {
                     .contentType(MediaType.APPLICATION_PDF)
                     .contentLength(pdfBytes.length)
                     .body(resource);
-        } catch (Exception e) {
-            logger.error("Failed to generate invoice for paymentId: {}: {}", paymentId, e.getMessage());
+        } catch (IllegalArgumentException e) {
+            logger.error("Invoice generation validation error for paymentId {}: {}", paymentId, e.getMessage());
             return ResponseEntity.badRequest().body(new Response(e.getMessage(), false));
+        } catch (Exception e) {
+            logger.error("Failed to generate invoice for paymentId: {}: {}", paymentId, e.getMessage(), e);
+            return ResponseEntity.status(500).body(new Response("Erreur lors de la génération de la facture", false));
         }
     }
 
@@ -154,7 +212,7 @@ public class PaymentController {
             
             User user = payment.getUser();
             
-            // Correction: Construction du nom complet avec vérification des valeurs nulles
+            // Construction du nom complet avec vérification des valeurs nulles
             String nom = user.getNom() != null ? user.getNom().trim() : "";
             String prenoms = user.getPrenoms() != null ? user.getPrenoms().trim() : "";
             String fullName = "";

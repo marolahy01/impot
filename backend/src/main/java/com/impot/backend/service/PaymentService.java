@@ -45,7 +45,6 @@ public class PaymentService {
 
         logger.info("Payment found: {}, status: {}, amount: {}", paymentId, payment.getStatus(), payment.getPaymentAmount());
 
-        // Vérifier le statut du paiement
         if (!"en_attente".equals(payment.getStatus())) {
             logger.error("Payment {} is not pending, current status: {}", paymentId, payment.getStatus());
             throw new IllegalArgumentException("Ce paiement n'est pas en attente de traitement");
@@ -72,18 +71,15 @@ public class PaymentService {
         }
 
         try {
-            // Déduire le montant du solde de l'utilisateur
             double newBalance = user.getBalance() - payment.getPaymentAmount();
             user.setBalance(newBalance);
             userRepository.save(user);
             logger.info("User balance updated: {} -> {}", user.getBalance() + payment.getPaymentAmount(), newBalance);
 
-            // Mettre à jour le statut du paiement
             payment.setStatus("confirme");
             payment.setDateValidation(LocalDateTime.now());
             payment.setUpdatedAt(LocalDateTime.now());
             
-            // Mettre à jour le statut de la déclaration si elle existe
             if (declaration != null) {
                 declaration.setStatus("payee");
                 declaration.setUpdatedAt(LocalDateTime.now());
@@ -119,7 +115,6 @@ public class PaymentService {
                 declarationRepository.save(declaration);
             }
         } else if ("rejetee".equals(status) && "confirme".equals(oldStatus)) {
-            // Rembourser l'utilisateur si le paiement était confirmé
             User user = payment.getUser();
             user.setBalance(user.getBalance() + payment.getPaymentAmount());
             userRepository.save(user);
@@ -171,33 +166,149 @@ public class PaymentService {
                 .collect(Collectors.toList());
     }
 
+    /**
+     * Met à jour le solde d'un utilisateur avec gestion correcte des transferts admin
+     * 
+     * @param userId ID de l'utilisateur client
+     * @param amount Montant à créditer/débiter
+     * @param action "add" pour crédit, "subtract" pour débit
+     * @param token Token de l'administrateur effectuant l'opération
+     * @return Utilisateur mis à jour
+     */
     @Transactional
-    public User updateUserBalance(Long userId, Double amount, String action, String agent) {
-        logger.info("Updating balance for user {} by {} with amount {} (action: {})", userId, agent, amount, action);
+    public User updateUserBalanceWithToken(Long userId, Double amount, String action, String token) {
+        logger.info("Updating balance for user {} with amount {} (action: {}) using provided token", userId, amount, action);
         
+        // Validation des paramètres
+        if (userId == null || amount == null || amount <= 0) {
+            throw new IllegalArgumentException("ID utilisateur et montant valides requis");
+        }
+        
+        if (!"add".equals(action) && !"subtract".equals(action)) {
+            logger.error("Invalid action: {}", action);
+            throw new IllegalArgumentException("Action invalide: " + action + ". Utilisez 'add' pour crédit ou 'subtract' pour débit");
+        }
+        
+        // Récupérer l'utilisateur client
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("Utilisateur non trouvé"));
+                .orElseThrow(() -> {
+                    logger.error("User not found: {}", userId);
+                    return new IllegalArgumentException("Utilisateur non trouvé");
+                });
 
-        double oldBalance = user.getBalance();
-        double newBalance = oldBalance;
+        // Récupérer l'administrateur par token
+        User admin = userRepository.findByToken(token)
+                .orElseThrow(() -> {
+                    logger.error("Admin not found for provided token");
+                    return new IllegalArgumentException("Administrateur non trouvé ou token invalide");
+                });
+
+        // Vérifier que l'utilisateur effectuant l'opération est bien un admin
+        if (!admin.isAdmin()) {
+            logger.error("Non-admin user {} trying to update balance", admin.getId());
+            throw new IllegalArgumentException("Seuls les administrateurs peuvent modifier les soldes");
+        }
+
+        double userOldBalance = user.getBalance();
+        double adminOldBalance = admin.getBalance();
+        double userNewBalance;
+        double adminNewBalance;
 
         if ("add".equals(action)) {
-            newBalance = oldBalance + amount;
-        } else if ("subtract".equals(action)) {
-            if (oldBalance < amount) {
-                throw new IllegalArgumentException("Solde insuffisant pour effectuer cette opération");
+            // CRÉDIT CLIENT: L'admin transfère de l'argent vers le client
+            // Le solde admin diminue, le solde client augmente
+            if (adminOldBalance < amount) {
+                logger.error("Insufficient admin balance for credit operation: admin balance={}, required={}", 
+                             adminOldBalance, amount);
+                throw new IllegalArgumentException(String.format("Solde administrateur insuffisant pour effectuer ce crédit. Solde disponible: %.2f Ar, Montant requis: %.2f Ar", adminOldBalance, amount));
             }
-            newBalance = oldBalance - amount;
+            
+            userNewBalance = userOldBalance + amount;
+            adminNewBalance = adminOldBalance - amount;
+            
+            logger.info("Credit operation: User {} balance {} -> {}, Admin {} balance {} -> {}", 
+                       userId, userOldBalance, userNewBalance, admin.getId(), adminOldBalance, adminNewBalance);
+            
         } else {
+            // DÉBIT CLIENT: L'admin récupère de l'argent du client
+            // Le solde client diminue, le solde admin augmente
+            if (userOldBalance < amount) {
+                logger.error("Insufficient user balance for debit operation: user balance={}, required={}", 
+                             userOldBalance, amount);
+                throw new IllegalArgumentException(String.format("Solde utilisateur insuffisant pour effectuer ce débit. Solde disponible: %.2f Ar, Montant requis: %.2f Ar", userOldBalance, amount));
+            }
+            
+            userNewBalance = userOldBalance - amount;
+            adminNewBalance = adminOldBalance + amount;
+            
+            logger.info("Debit operation: User {} balance {} -> {}, Admin {} balance {} -> {}", 
+                       userId, userOldBalance, userNewBalance, admin.getId(), adminOldBalance, adminNewBalance);
+        }
+
+        try {
+            // Mettre à jour les soldes
+            user.setBalance(userNewBalance);
+            admin.setBalance(adminNewBalance);
+            
+            // Sauvegarder les changements
+            User savedUser = userRepository.save(user);
+            userRepository.save(admin);
+            
+            logger.info("Balance update completed successfully: User {} ({} -> {}), Admin {} ({} -> {})", 
+                       userId, userOldBalance, userNewBalance, admin.getId(), adminOldBalance, adminNewBalance);
+            
+            return savedUser;
+            
+        } catch (Exception e) {
+            logger.error("Error updating balances for user {} by admin {}: {}", userId, admin.getId(), e.getMessage(), e);
+            throw new RuntimeException("Erreur lors de la mise à jour des soldes", e);
+        }
+    }
+
+    /**
+     * Méthode alternative pour compatibilité (utilise un solde fictif admin si pas de token)
+     */
+    @Transactional
+    public User updateUserBalance(Long userId, Double amount, String action, String agent) {
+        logger.info("Updating balance for user {} by agent {} with amount {} (action: {})", userId, agent, amount, action);
+        
+        // Récupérer l'utilisateur client
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> {
+                    logger.error("User not found: {}", userId);
+                    return new IllegalArgumentException("Utilisateur non trouvé");
+                });
+
+        double userOldBalance = user.getBalance();
+        double userNewBalance;
+
+        if ("add".equals(action)) {
+            userNewBalance = userOldBalance + amount;
+            logger.info("Credit operation (legacy): User {} balance {} -> {}", userId, userOldBalance, userNewBalance);
+        } else if ("subtract".equals(action)) {
+            if (userOldBalance < amount) {
+                logger.error("Insufficient user balance for debit operation: user balance={}, required={}", 
+                             userOldBalance, amount);
+                throw new IllegalArgumentException(String.format("Solde utilisateur insuffisant. Solde disponible: %.2f Ar", userOldBalance));
+            }
+            userNewBalance = userOldBalance - amount;
+            logger.info("Debit operation (legacy): User {} balance {} -> {}", userId, userOldBalance, userNewBalance);
+        } else {
+            logger.error("Invalid action: {}", action);
             throw new IllegalArgumentException("Action invalide: " + action);
         }
 
-        user.setBalance(newBalance);
-        User savedUser = userRepository.save(user);
-        
-        logger.info("User {} balance updated: {} -> {} by agent {}", userId, oldBalance, newBalance, agent);
-        
-        return savedUser;
+        try {
+            user.setBalance(userNewBalance);
+            User savedUser = userRepository.save(user);
+            
+            logger.info("Balance update completed successfully for user {} by agent {}", userId, agent);
+            return savedUser;
+            
+        } catch (Exception e) {
+            logger.error("Error updating balance for user {} by agent {}: {}", userId, agent, e.getMessage(), e);
+            throw new RuntimeException("Erreur lors de la mise à jour du solde", e);
+        }
     }
 
     public Map<String, Object> getPaymentStats() {
@@ -234,7 +345,6 @@ public class PaymentService {
                 .filter(u -> u.getBalance() > 0)
                 .count();
 
-        // Statistiques par type d'impôt
         Map<String, Double> recettes = new HashMap<>();
         recettes.put("tva", allPayments.stream()
                 .filter(p -> "TVA".equals(p.getTypeImpot()) && "confirme".equals(p.getStatus()))
@@ -263,7 +373,6 @@ public class PaymentService {
         stats.put("activeUsers", activeUsers);
         stats.put("recettes", recettes);
         
-        // Données d'évolution (exemple)
         stats.put("evolution", new double[]{98, 105, 112, 108, 125, 132});
 
         return stats;

@@ -49,16 +49,23 @@ public class PayementAdminController {
             if (authHeader == null || !authHeader.startsWith("Bearer ")) {
                 throw new IllegalArgumentException("Token manquant ou invalide");
             }
-            User user = paymentService.updateUserBalance(
+            
+            String token = authHeader.substring(7);
+            
+            // Utiliser la nouvelle méthode avec token pour gérer correctement les soldes admin
+            User user = paymentService.updateUserBalanceWithToken(
                     request.getUserId(),
                     request.getAmount(),
                     request.getAction(),
-                    request.getAgent()
+                    token
             );
             return ResponseEntity.ok(new Response("Solde mis à jour par l'admin", true, user));
-        } catch (Exception e) {
-            logger.error("Balance update failed: {}", e.getMessage());
+        } catch (IllegalArgumentException e) {
+            logger.error("Balance update failed with validation error: {}", e.getMessage());
             return ResponseEntity.badRequest().body(new Response(e.getMessage(), false));
+        } catch (Exception e) {
+            logger.error("Balance update failed with unexpected error: {}", e.getMessage(), e);
+            return ResponseEntity.badRequest().body(new Response("Erreur lors de la mise à jour du solde: " + e.getMessage(), false));
         }
     }
 
@@ -81,8 +88,9 @@ public class PayementAdminController {
     static class BalanceUpdateRequest {
         private Long userId;
         private Double amount;
-        private String action;
-        private String agent;
+        private String action; // "add" pour crédit, "subtract" pour débit
+        private String reason; // Raison de l'ajustement
+        private String agent; // Nom de l'agent (optionnel, pour les logs)
     }
 
     @Data

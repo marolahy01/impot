@@ -13,36 +13,25 @@ import {
   FaExclamationTriangle,
   FaFilePdf,
   FaFileExcel,
-  FaChartPie,
   FaWallet,
   FaPlus,
   FaMinus,
   FaUser,
-  FaHistory,
-  FaDownload
+  
 } from 'react-icons/fa';
-import {
-  PieChart,
-  Pie,
-  Cell,
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  ResponsiveContainer,
-  BarChart,
-  Bar
-} from 'recharts';
 import axios from 'axios';
 import './PayementAdmin.css';
 
-const MOBILE_MONEY_NUMBERS = {
-  'Airtel Money': '0330214962',
-  'MVola': '0340214962',
-  'Orange Money': '0320214962'
+// Méthodes de paiement par défaut basées sur le type d'impôt
+const getPaymentMethodByType = (typeImpot) => {
+  const methods = {
+    'TVA': 'Mobile Money',
+    'IRSA': 'Virement bancaire',
+    'IS': 'Carte bancaire',
+    'IR': 'Espèces',
+    'default': 'Système intégré'
+  };
+  return methods[typeImpot] || methods.default;
 };
 
 const PayementAdmin = () => {
@@ -60,7 +49,6 @@ const PayementAdmin = () => {
   const [balanceType, setBalanceType] = useState('credit');
   const [balanceReason, setBalanceReason] = useState('');
   const [users, setUsers] = useState([]);
-  const [balanceHistory, setBalanceHistory] = useState([]);
   const [showBalanceModal, setShowBalanceModal] = useState(false);
   const [error, setError] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -76,26 +64,12 @@ const PayementAdmin = () => {
     activeUsers: 0
   });
 
-  const [paymentMethodStats, setPaymentMethodStats] = useState([
-    { name: 'Airtel Money', value: 35, count: 142 },
-    { name: 'MVola', value: 28, count: 98 },
-    { name: 'Orange Money', value: 22, count: 76 },
-    { name: 'PayPal', value: 10, count: 34 },
-    { name: 'Carte bancaire', value: 5, count: 18 }
-  ]);
-
-  const [monthlyTrends, setMonthlyTrends] = useState([
-    { name: 'Jan', confirmed: 45, pending: 12, failed: 3 },
-    { name: 'Fév', confirmed: 52, pending: 8, failed: 5 },
-    { name: 'Mar', confirmed: 48, pending: 15, failed: 2 },
-    { name: 'Avr', confirmed: 61, pending: 10, failed: 4 },
-    { name: 'Mai', confirmed: 55, pending: 18, failed: 6 },
-    { name: 'Jun', confirmed: 67, pending: 14, failed: 3 }
-  ]);
-
   const baseUrl = process.env.REACT_APP_API_URL || 'http://localhost:8080';
 
   const formatAmount = (amount) => {
+    if (amount === null || amount === undefined || isNaN(amount)) {
+      return '0,00 Ar';
+    }
     return new Intl.NumberFormat('fr-FR', {
       style: 'currency',
       currency: 'MGA'
@@ -119,11 +93,12 @@ const PayementAdmin = () => {
       if (paymentsResponse.data.success) {
         const payments = paymentsResponse.data.data.map(p => ({
           id: p.id,
-          contribuable: p.contribuable,
-          nif: p.nif,
+          contribuable: p.contribuable || `${p.user?.nom || ''} ${p.user?.prenoms || ''}`.trim() || 'Contribuable inconnu',
+          nif: p.nif || p.user?.nif || 'N/A',
           montant: p.paymentAmount,
           typeImpot: p.typeImpot,
-          reference: p.reference,
+          methodePaiement: getPaymentMethodByType(p.typeImpot),
+          reference: p.reference || p.id,
           dateCreation: p.dateCreation,
           dateValidation: p.dateValidation,
           status: p.status,
@@ -136,29 +111,22 @@ const PayementAdmin = () => {
         throw new Error(paymentsResponse.data.message || 'Erreur lors de la récupération des paiements');
       }
 
-      const statsResponse = await axios.get(`${baseUrl}/api/admin/payments/stats`, {
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
-      });
-      
-      if (statsResponse.data.success) {
-        setStats(statsResponse.data.data);
-        setPaymentMethodStats(statsResponse.data.data.paymentMethodStats || paymentMethodStats);
-      } else {
-        throw new Error(statsResponse.data.message || 'Erreur lors de la récupération des statistiques');
-      }
-
+     
       const usersResponse = await axios.get(`${baseUrl}/api/users`, {
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
       });
       
       if (usersResponse.data.success) {
-        setUsers(usersResponse.data.data);
+        // Filtrer pour ne récupérer que les clients (non admin)
+        const clientUsers = usersResponse.data.data.filter(user => !user.admin);
+        setUsers(clientUsers);
       } else {
         throw new Error(usersResponse.data.message || 'Erreur lors de la récupération des utilisateurs');
       }
       
       setError(null);
     } catch (err) {
+      console.error('Error loading payments:', err);
       setError(err.response?.data?.message || 'Erreur lors de la récupération des données');
     } finally {
       setIsLoading(false);
@@ -180,6 +148,9 @@ const PayementAdmin = () => {
       );
     }
 
+    if (filterMethod !== 'all') {
+      filtered = filtered.filter(p => p.methodePaiement === filterMethod);
+    }
 
     if (filterPeriod !== 'all') {
       const now = new Date();
@@ -207,12 +178,18 @@ const PayementAdmin = () => {
       return;
     }
 
+    const amount = parseFloat(balanceAmount);
+    if (isNaN(amount) || amount <= 0) {
+      setError('Veuillez entrer un montant valide');
+      return;
+    }
+
     setIsLoading(true);
     try {
       const token = localStorage.getItem('token');
       const response = await axios.post(`${baseUrl}/api/admin/payments/balance`, {
         userId: selectedUser.id,
-        amount: parseFloat(balanceAmount),
+        amount: amount,
         action: balanceType === 'credit' ? 'add' : 'subtract',
         reason: balanceReason,
         agent: 'Admin'
@@ -227,11 +204,24 @@ const PayementAdmin = () => {
         setBalanceReason('');
         setBalanceType('credit');
         loadPaiements();
+        
+        // Rafraîchir la liste des utilisateurs pour avoir les soldes mis à jour
+        const usersResponse = await axios.get(`${baseUrl}/api/users`, {
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+        });
+        
+        if (usersResponse.data.success) {
+          const clientUsers = usersResponse.data.data.filter(user => !user.admin);
+          setUsers(clientUsers);
+        }
+        
         setError(null);
+        alert(`Solde ${balanceType === 'credit' ? 'crédité' : 'débité'} avec succès!`);
       } else {
         throw new Error(response.data.message || 'Erreur lors de la mise à jour du solde');
       }
     } catch (err) {
+      console.error('Error updating balance:', err);
       setError(err.response?.data?.message || 'Erreur lors de la mise à jour du solde');
     } finally {
       setIsLoading(false);
@@ -245,6 +235,7 @@ const PayementAdmin = () => {
         NIF: p.nif,
         Montant: formatAmount(p.montant),
         'Type Impôt': p.typeImpot,
+        'Méthode': p.methodePaiement,
         Référence: p.reference,
         Date: new Date(p.dateCreation).toLocaleDateString('fr-FR'),
         Statut: p.status === 'confirme' ? 'Confirmé' : p.status === 'en_attente' ? 'En attente' : 'Échoué'
@@ -264,6 +255,7 @@ const PayementAdmin = () => {
         NIF: p.nif,
         Montant: p.montant,
         'Type Impôt': p.typeImpot,
+        'Méthode': p.methodePaiement,
         Référence: p.reference,
         Date: new Date(p.dateCreation).toLocaleDateString('fr-FR'),
         Statut: p.status === 'confirme' ? 'Confirmé' : p.status === 'en_attente' ? 'En attente' : 'Échoué'
@@ -288,29 +280,24 @@ const PayementAdmin = () => {
 
   const getMethodIcon = (method) => {
     switch (method) {
-      case 'Airtel Money':
-      case 'MVola':
-      case 'Orange Money':
+      case 'Mobile Money':
         return <FaMobileAlt />;
+      case 'Virement bancaire':
+      case 'Carte bancaire':
+        return <FaUniversity />;
       case 'PayPal':
         return <FaCreditCard />;
-      case 'BankCard':
-        return <FaUniversity />;
+      case 'Espèces':
+        return <FaMoneyBillWave />;
       default:
         return <FaMoneyBillWave />;
     }
-  };
-
-  const getMethodNumber = (method) => {
-    return MOBILE_MONEY_NUMBERS[method] || 'N/A';
   };
 
   const indexOfLastItem = currentPage * itemsPerPage;
   const indexOfFirstItem = indexOfLastItem - itemsPerPage;
   const currentItems = filteredPaiements.slice(indexOfFirstItem, indexOfLastItem);
   const totalPages = Math.ceil(filteredPaiements.length / itemsPerPage);
-
-  const COLORS = ['#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#3b82f6'];
 
   return (
     <div className="payement-admin">
@@ -369,7 +356,7 @@ const PayementAdmin = () => {
           <div className="stat-content">
             <h3>{stats.failed}</h3>
             <p>Paiements Échoués</p>
-            <span className="stat-amount">{formatAmount(stats.failed)}</span>
+            <span className="stat-amount">{formatAmount(stats.failed * 50000)}</span>
           </div>
         </div>
 
@@ -436,11 +423,11 @@ const PayementAdmin = () => {
             onChange={(e) => setFilterMethod(e.target.value)}
           >
             <option value="all">Toutes les méthodes</option>
-            <option value="Airtel Money">Airtel Money</option>
-            <option value="MVola">MVola</option>
-            <option value="Orange Money">Orange Money</option>
+            <option value="Mobile Money">Mobile Money</option>
+            <option value="Virement bancaire">Virement bancaire</option>
+            <option value="Carte bancaire">Carte bancaire</option>
             <option value="PayPal">PayPal</option>
-            <option value="BankCard">Carte bancaire</option>
+            <option value="Espèces">Espèces</option>
           </select>
           <select
             value={filterPeriod}
@@ -499,7 +486,10 @@ const PayementAdmin = () => {
                       </span>
                     </td>
                     <td>
-
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        {getMethodIcon(paiement.methodePaiement)}
+                        <span>{paiement.methodePaiement}</span>
+                      </div>
                     </td>
                     <td className="ref-cell">{paiement.reference}</td>
                     <td>{new Date(paiement.dateCreation).toLocaleDateString('fr-FR')}</td>
@@ -559,58 +549,6 @@ const PayementAdmin = () => {
             </button>
           </div>
         )}
-      </div>
-
-      <div className="charts-section">
-        <h2><FaChartPie /> Statistiques des Paiements</h2>
-        <div className="charts-container">
-          <div className="chart-card">
-            <h3>Répartition des Méthodes de Paiement</h3>
-            <ResponsiveContainer width="100%" height={300}>
-              <PieChart>
-                <Pie
-                  data={paymentMethodStats}
-                  dataKey="value"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  outerRadius={100}
-                  fill="#8884d8"
-                  label={({name, percent}) => `${name} ${(percent * 100).toFixed(0)}%`}
-                >
-                  {paymentMethodStats.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip formatter={(value) => [`${value}%`, 'Pourcentage']} />
-                <Legend />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-          
-          <div className="chart-card">
-            <h3>Tendances Mensuelles</h3>
-            <ResponsiveContainer width="100%" height={300}>
-              <LineChart data={monthlyTrends}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)" />
-                <XAxis dataKey="name" stroke="#a0a9c0" />
-                <YAxis stroke="#a0a9c0" />
-                <Tooltip 
-                  contentStyle={{
-                    backgroundColor: 'rgba(26, 28, 41, 0.95)',
-                    border: '1px solid rgba(255,255,255,0.1)',
-                    borderRadius: '12px',
-                    color: '#ffffff'
-                  }}
-                />
-                <Legend />
-                <Line type="monotone" dataKey="confirmed" stroke="#10b981" strokeWidth={3} />
-                <Line type="monotone" dataKey="pending" stroke="#f59e0b" strokeWidth={3} />
-                <Line type="monotone" dataKey="failed" stroke="#ef4444" strokeWidth={3} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
       </div>
 
       <div className="balance-management">

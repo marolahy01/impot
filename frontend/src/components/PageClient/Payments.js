@@ -24,9 +24,18 @@ function Payments() {
       }
 
       try {
-        const parsedUserData = JSON.parse(storedUserData);
+        let parsedUserData;
+        try {
+          parsedUserData = JSON.parse(storedUserData);
+        } catch (parseError) {
+          console.error('Error parsing user data:', parseError);
+          setError('Données utilisateur corrompues. Veuillez vous reconnecter.');
+          return;
+        }
+
         console.log('Parsed user data:', parsedUserData);
 
+        // Récupération robuste de l'userId avec plusieurs fallbacks
         let userId = null;
         if (parsedUserData.userId) {
           userId = parsedUserData.userId;
@@ -34,65 +43,168 @@ function Payments() {
           userId = parsedUserData.id;
         } else if (parsedUserData.data && parsedUserData.data.id) {
           userId = parsedUserData.data.id;
+        } else if (parsedUserData.data && parsedUserData.data.userId) {
+          userId = parsedUserData.data.userId;
+        } else if (parsedUserData.userData && parsedUserData.userData.id) {
+          userId = parsedUserData.userData.id;
+        } else if (parsedUserData.userData && parsedUserData.userData.userId) {
+          userId = parsedUserData.userData.userId;
         }
 
         if (!userId) {
-          setError('ID utilisateur non trouvé dans les données stockées');
+          console.error('User data structure:', parsedUserData);
+          setError('ID utilisateur non trouvé dans les données stockées. Veuillez vous reconnecter.');
           return;
         }
 
         console.log('Using userId:', userId);
         const baseUrl = process.env.REACT_APP_API_URL || 'http://localhost:8080';
 
-        const userResponse = await axios.get(`${baseUrl}/api/users/${userId}`, {
-          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        });
-
-        if (userResponse.data.success) {
-          setUserData({
-            id: userResponse.data.data.id,
-            balance: userResponse.data.data.balance || 0,
+        // Récupérer les données utilisateur mises à jour
+        try {
+          const userResponse = await axios.get(`${baseUrl}/api/users/${userId}`, {
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
           });
-        } else {
-          throw new Error(userResponse.data.message || 'Erreur lors de la récupération des données utilisateur');
+
+          if (userResponse.data.success) {
+            setUserData({
+              id: userResponse.data.data.id,
+              balance: userResponse.data.data.balance || 0,
+            });
+          } else {
+            throw new Error(userResponse.data.message || 'Erreur lors de la récupération des données utilisateur');
+          }
+        } catch (userError) {
+          console.warn('Could not fetch user data:', userError.message);
+          // Utiliser les données locales si disponibles
+          setUserData({
+            id: userId,
+            balance: parsedUserData.userData?.balance || parsedUserData.balance || 0,
+          });
         }
 
-        const paymentsResponse = await axios.get(`${baseUrl}/api/payments/user/${userId}`, {
-          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        });
+        // Récupérer les paiements de l'utilisateur - Essayer plusieurs endpoints
+        let payments = [];
+        
+        try {
+          // Essai 1: Endpoint principal
+          const paymentsResponse = await axios.get(`${baseUrl}/api/payments/user/${userId}`, {
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          });
 
-        if (paymentsResponse.data.success) {
-          const payments = paymentsResponse.data.data || [];
+          if (paymentsResponse.data.success) {
+            payments = paymentsResponse.data.data || [];
+            console.log('Payments retrieved from main endpoint:', payments.length);
+          }
+        } catch (mainEndpointError) {
+          console.warn('Main payments endpoint failed:', mainEndpointError.message);
+          
+          try {
+            // Essai 2: Endpoint alternatif via admin (si disponible)
+            const adminPaymentsResponse = await axios.get(`${baseUrl}/api/admin/payments`, {
+              headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+              params: { userId: userId }
+            });
 
-          setPendingPayments(
-            payments
-              .filter((p) => p.status === 'en_attente')
-              .map((p) => ({
-                id: p.id,
-                type: p.typeImpot,
-                amount: p.paymentAmount,
-                dueDate: p.declaration?.dueDate || 'N/A',
-                urgent: p.declaration?.dueDate ? new Date(p.declaration.dueDate) < new Date() : false,
-                declarationId: p.declaration?.id,
-                status: 'en_attente'
-              }))
-          );
+            if (adminPaymentsResponse.data.success) {
+              payments = adminPaymentsResponse.data.data.filter(p => p.userId === userId) || [];
+              console.log('Payments retrieved from admin endpoint:', payments.length);
+            }
+          } catch (adminEndpointError) {
+            console.warn('Admin payments endpoint also failed:', adminEndpointError.message);
+            
+            try {
+              // Essai 3: Endpoint générique des paiements
+              const allPaymentsResponse = await axios.get(`${baseUrl}/api/payments`, {
+                headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+              });
 
-          setPaymentHistory(
-            payments.map((p) => ({
+              if (allPaymentsResponse.data.success) {
+                payments = (allPaymentsResponse.data.data || []).filter(p => 
+                  p.userId === userId || (p.user && p.user.id === userId)
+                );
+                console.log('Payments filtered from all payments:', payments.length);
+              }
+            } catch (allEndpointError) {
+              console.error('All payment endpoints failed:', allEndpointError.message);
+              // Ne pas lancer d'erreur, juste afficher un avertissement
+              setError('Service de paiements temporairement indisponible. Les données peuvent ne pas être à jour.');
+              payments = [];
+            }
+          }
+        }
+
+        console.log('Final payments:', payments);
+
+        // Traitement des paiements récupérés
+        if (payments.length > 0) {
+          // Filtrer les paiements en attente
+          const pendingPaymentsList = payments
+            .filter((p) => p.status === 'en_attente')
+            .map((p) => ({
+              id: p.id,
+              type: p.typeImpot,
+              amount: p.paymentAmount,
+              dueDate: p.declaration?.deadlineDate || p.declaration?.dueDate || 'N/A',
+              urgent: p.declaration?.deadlineDate ? 
+                new Date(p.declaration.deadlineDate) < new Date() : 
+                (p.declaration?.dueDate ? new Date(p.declaration.dueDate) < new Date() : false),
+              declarationId: p.declaration?.id,
+              status: 'en_attente'
+            }));
+
+          setPendingPayments(pendingPaymentsList);
+
+          // Historique complet des paiements
+          const historyList = payments
+            .filter((p) => p.status !== 'en_attente')
+            .map((p) => ({
               id: p.id,
               type: p.typeImpot,
               amount: p.paymentAmount,
               date: p.dateValidation || p.dateCreation,
               status: p.status,
             }))
-          );
-        } else {
-          throw new Error(paymentsResponse.data.message || 'Erreur lors de la récupération des paiements');
+            .sort((a, b) => new Date(b.date) - new Date(a.date));
+
+          setPaymentHistory(historyList);
+          console.log('Pending payments:', pendingPaymentsList);
+          console.log('Payment history:', historyList);
         }
+        
+        // Clear any previous errors if we got here successfully
+        if (!error || error.includes('Service de paiements temporairement indisponible')) {
+          // Keep the warning but don't clear it completely
+        } else {
+          setError(null);
+        }
+        
       } catch (err) {
         console.error('Error fetching data:', err);
-        setError(err.response?.data?.message || err.message || 'Erreur lors de la récupération des données');
+        
+        // Gestion d'erreurs plus spécifique
+        if (err.response) {
+          const status = err.response.status;
+          const message = err.response.data?.message || err.message;
+          
+          if (status === 404) {
+            setError('Service de paiements non disponible. Certaines fonctionnalités peuvent être limitées.');
+          } else if (status === 401) {
+            setError('Session expirée. Veuillez vous reconnecter.');
+          } else if (status === 403) {
+            setError('Accès non autorisé aux données de paiement.');
+          } else if (status === 500) {
+            setError('Erreur interne du serveur. Veuillez contacter le support technique.');
+          } else {
+            setError(`Erreur serveur (${status}): ${message}`);
+          }
+        } else if (err.request) {
+          setError('Impossible de contacter le serveur. Vérifiez votre connexion internet.');
+        } else {
+          setError(err.message || 'Erreur inconnue lors de la récupération des données');
+        }
+      } finally {
+        setIsLoading(false);
       }
     };
 
@@ -100,6 +212,9 @@ function Payments() {
   }, []);
 
   const formatAmount = (amount) => {
+    if (amount === null || amount === undefined || isNaN(amount)) {
+      return '0,00 Ar';
+    }
     return new Intl.NumberFormat('fr-FR', {
       style: 'currency',
       currency: 'MGA',
@@ -107,7 +222,7 @@ function Payments() {
   };
 
   const getTotalToPay = () => {
-    return pendingPayments.reduce((total, payment) => total + payment.amount, 0);
+    return pendingPayments.reduce((total, payment) => total + (payment.amount || 0), 0);
   };
 
   const getStatusBadge = (status) => {
@@ -130,10 +245,16 @@ function Payments() {
             <FaExclamationTriangle /> Rejeté
           </span>
         );
-      default:
+      case 'echec':
         return (
           <span className="status-badge failed">
             <FaExclamationTriangle /> Échoué
+          </span>
+        );
+      default:
+        return (
+          <span className="status-badge failed">
+            <FaExclamationTriangle /> Inconnu
           </span>
         );
     }
@@ -215,22 +336,33 @@ function Payments() {
 
         setSelectedPayment(null);
         setPassword('');
+        
+        // Afficher un message de succès
         alert(`Paiement de ${formatAmount(selectedPayment.amount)} effectué avec succès !`);
       } else {
         throw new Error(response.data.message || 'Erreur lors du traitement du paiement');
       }
     } catch (err) {
       console.error('Error processing payment:', err);
-      const errorMessage = err.response?.data?.message || err.message || 'Erreur lors du traitement du paiement';
-      setError(errorMessage);
       
-      // Affichage d'erreurs spécifiques
-      if (errorMessage.includes('Mot de passe')) {
+      let errorMessage = err.response?.data?.message || err.message || 'Erreur lors du traitement du paiement';
+      
+      if (errorMessage.toLowerCase().includes('mot de passe')) {
         setError('Mot de passe incorrect. Veuillez vérifier votre mot de passe.');
-      } else if (errorMessage.includes('Solde')) {
+      } else if (errorMessage.toLowerCase().includes('solde')) {
         setError('Solde insuffisant pour effectuer ce paiement.');
-      } else if (errorMessage.includes('Token')) {
+      } else if (errorMessage.toLowerCase().includes('token') || err.response?.status === 401) {
         setError('Session expirée. Veuillez vous reconnecter.');
+      } else if (errorMessage.toLowerCase().includes('en attente')) {
+        setError('Ce paiement n\'est plus en attente ou a déjà été traité.');
+      } else if (errorMessage.toLowerCase().includes('non trouvé')) {
+        setError('Le paiement demandé n\'existe pas ou n\'est plus disponible.');
+      } else if (err.response?.status === 403) {
+        setError('Vous n\'êtes pas autorisé à effectuer ce paiement.');
+      } else if (err.response?.status === 500) {
+        setError('Erreur du serveur. Veuillez réessayer plus tard ou contacter le support.');
+      } else {
+        setError(errorMessage);
       }
     } finally {
       setIsLoading(false);
@@ -264,7 +396,15 @@ function Payments() {
       window.URL.revokeObjectURL(url);
     } catch (err) {
       console.error('Error generating invoice:', err);
-      setError(err.response?.data?.message || 'Erreur lors de la génération de la facture');
+      if (err.response?.status === 404) {
+        setError('Facture non disponible pour ce paiement.');
+      } else if (err.response?.status === 401) {
+        setError('Session expirée. Veuillez vous reconnecter.');
+      } else if (err.response?.status === 403) {
+        setError('Vous n\'êtes pas autorisé à accéder à cette facture.');
+      } else {
+        setError(err.response?.data?.message || 'Erreur lors de la génération de la facture');
+      }
     }
   };
 
@@ -272,6 +412,10 @@ function Payments() {
     setSelectedPayment(null);
     setError(null);
     setPassword('');
+  };
+
+  const dismissError = () => {
+    setError(null);
   };
 
   return (
@@ -284,13 +428,32 @@ function Payments() {
         {error && (
           <motion.div
             className="error-message"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.3 }}
           >
             <FaExclamationTriangle />
             <span>{error}</span>
+            <button 
+              onClick={dismissError}
+              style={{ 
+                marginLeft: 'auto', 
+                background: 'none', 
+                border: 'none', 
+                color: 'inherit', 
+                cursor: 'pointer',
+                fontSize: '1.2rem',
+                padding: '0.25rem',
+                borderRadius: '50%',
+                transition: 'background 0.2s ease'
+              }}
+              onMouseEnter={(e) => e.target.style.background = 'rgba(255,255,255,0.2)'}
+              onMouseLeave={(e) => e.target.style.background = 'none'}
+              title="Fermer"
+            >
+              <FaTimes />
+            </button>
           </motion.div>
         )}
 
@@ -316,7 +479,9 @@ function Payments() {
             <h2>
               <FaClock /> Paiements en attente
             </h2>
-            {pendingPayments.length === 0 ? (
+            {isLoading ? (
+              <div className="loading">Chargement des paiements...</div>
+            ) : pendingPayments.length === 0 ? (
               <div className="no-data">Aucun paiement en attente</div>
             ) : (
               <div className="payments-list">
@@ -331,15 +496,25 @@ function Payments() {
                     <div className="payment-info">
                       <div className="payment-details">
                         <span className="payment-type">{payment.type}</span>
-                        <span className="payment-date">{payment.dueDate}</span>
+                        <span className="payment-date">Échéance: {payment.dueDate}</span>
+                        {payment.urgent && (
+                          <span className="urgent-badge">
+                            <FaExclamationTriangle /> URGENT
+                          </span>
+                        )}
                       </div>
                       <div className="payment-amount-container">
                         <span className="payment-amount">{formatAmount(payment.amount)}</span>
                         <div className="payment-status">{getStatusBadge(payment.status)}</div>
                       </div>
                     </div>
-                    <button className="pay-btn" onClick={() => handlePayment(payment)}>
-                      Payer maintenant
+                    <button 
+                      className="pay-btn" 
+                      onClick={() => handlePayment(payment)}
+                      disabled={userData.balance < payment.amount || isLoading}
+                      title={userData.balance < payment.amount ? 'Solde insuffisant' : 'Effectuer le paiement'}
+                    >
+                      {userData.balance < payment.amount ? 'Solde insuffisant' : 'Payer maintenant'}
                     </button>
                   </motion.div>
                 ))}
@@ -355,7 +530,7 @@ function Payments() {
               <div className="no-data">Aucun historique de paiement</div>
             ) : (
               <div className="payments-list">
-                {paymentHistory.map((payment) => (
+                {paymentHistory.slice(0, 10).map((payment) => (
                   <motion.div
                     key={payment.id}
                     className="payment-item"
@@ -379,12 +554,18 @@ function Payments() {
                       <button
                         className="invoice-btn"
                         onClick={() => generateInvoicePDF(payment)}
+                        title="Télécharger la facture PDF"
                       >
                         <FaFileDownload /> Télécharger Facture
                       </button>
                     )}
                   </motion.div>
                 ))}
+                {paymentHistory.length > 10 && (
+                  <div className="no-data" style={{ padding: '1rem', fontSize: '0.9rem', opacity: 0.7 }}>
+                    ... et {paymentHistory.length - 10} autre(s) paiement(s)
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -417,7 +598,7 @@ function Payments() {
                     Confirmer le paiement de {formatAmount(selectedPayment.amount)} pour{' '}
                     {selectedPayment.type}
                   </h3>
-                  <button className="close-btn" onClick={closeModal}>
+                  <button className="close-btn" onClick={closeModal} title="Fermer">
                     <FaTimes />
                   </button>
                 </div>
@@ -456,6 +637,7 @@ function Payments() {
                         className="password-input"
                         autoComplete="current-password"
                         required
+                        disabled={isLoading}
                         onKeyPress={(e) => {
                           if (e.key === 'Enter' && password.trim() && userData.balance >= selectedPayment.amount && !isLoading) {
                             processPayment();
@@ -467,17 +649,26 @@ function Payments() {
 
                   <div className="payment-warning">
                     <p>Le paiement sera automatiquement traité une fois confirmé.</p>
-                    <p>Aucune méthode de paiement externe n'est requise.</p>
+                    <p>Le montant sera déduit de votre solde disponible.</p>
                     {userData.balance < selectedPayment.amount && (
-                      <p style={{ color: 'red', fontWeight: 'bold' }}>
+                      <p style={{ color: '#dc3545', fontWeight: 'bold', marginTop: '1rem' }}>
                         ⚠️ Solde insuffisant. Veuillez recharger votre compte.
+                      </p>
+                    )}
+                    {selectedPayment.urgent && (
+                      <p style={{ color: '#ffc107', fontWeight: 'bold', marginTop: '1rem' }}>
+                        ⏰ Ce paiement est urgent (échéance dépassée).
                       </p>
                     )}
                   </div>
                 </div>
 
                 <div className="modal-footer">
-                  <button className="cancel-btn" onClick={closeModal}>
+                  <button 
+                    className="cancel-btn" 
+                    onClick={closeModal}
+                    disabled={isLoading}
+                  >
                     Annuler
                   </button>
                   <button

@@ -28,4 +28,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     @Query("SELECT u FROM User u WHERE u.nif = :nif")
     Optional<User> findByNif(@Param("nif") String nif);
+
+    @Query("SELECT u FROM User u WHERE u.nom = :nom AND u.prenoms = :prenoms")
+    Optional<User> findByNomAndPrenoms(@Param("nom") String nom, @Param("prenoms") String prenoms);
 }

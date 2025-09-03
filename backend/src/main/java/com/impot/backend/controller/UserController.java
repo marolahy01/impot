@@ -38,6 +38,22 @@ public class UserController {
         }
     }
 
+    @GetMapping("/users/{userId}")
+    public ResponseEntity<?> getUserById(@PathVariable Long userId, @RequestHeader("Authorization") String authHeader) {
+        logger.info("Received request for user with ID: {}", userId);
+        try {
+            if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+                throw new IllegalArgumentException("Token manquant ou invalide");
+            }
+            User user = userRepository.findById(userId)
+                    .orElseThrow(() -> new IllegalArgumentException("Utilisateur non trouvé"));
+            return ResponseEntity.ok(new Response("Utilisateur récupéré", true, user));
+        } catch (Exception e) {
+            logger.error("Failed to retrieve user {}: {}", userId, e.getMessage());
+            return ResponseEntity.badRequest().body(new Response(e.getMessage(), false));
+        }
+    }
+
     @Data
     static class Response {
         private final String message;
