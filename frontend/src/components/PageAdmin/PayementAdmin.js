@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { 
-  FaCheckCircle, 
-  FaClock, 
-  FaTimes, 
+import {
+  FaCheckCircle,
+  FaClock,
+  FaTimes,
   FaCreditCard,
   FaMobileAlt,
   FaUniversity,
@@ -17,22 +17,9 @@ import {
   FaPlus,
   FaMinus,
   FaUser,
-  
 } from 'react-icons/fa';
 import axios from 'axios';
 import './PayementAdmin.css';
-
-// Méthodes de paiement par défaut basées sur le type d'impôt
-const getPaymentMethodByType = (typeImpot) => {
-  const methods = {
-    'TVA': 'Mobile Money',
-    'IRSA': 'Virement bancaire',
-    'IS': 'Carte bancaire',
-    'IR': 'Espèces',
-    'default': 'Système intégré'
-  };
-  return methods[typeImpot] || methods.default;
-};
 
 const PayementAdmin = () => {
   const [activeTab, setActiveTab] = useState('confirmed');
@@ -61,18 +48,15 @@ const PayementAdmin = () => {
     confirmedAmount: 0,
     pendingAmount: 0,
     totalBalance: 0,
-    activeUsers: 0
+    activeUsers: 0,
   });
 
   const baseUrl = process.env.REACT_APP_API_URL || 'http://localhost:8080';
 
   const formatAmount = (amount) => {
-    if (amount === null || amount === undefined || isNaN(amount)) {
-      return '0,00 Ar';
-    }
     return new Intl.NumberFormat('fr-FR', {
       style: 'currency',
-      currency: 'MGA'
+      currency: 'MGA',
     }).format(amount);
   };
 
@@ -87,23 +71,22 @@ const PayementAdmin = () => {
     try {
       const paymentsResponse = await axios.get(`${baseUrl}/api/admin/payments`, {
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        params: { status: activeTab === 'confirmed' ? 'confirme' : activeTab === 'pending' ? 'en_attente' : activeTab === 'failed' ? 'rejetee' : 'all' }
+        params: { status: activeTab === 'confirmed' ? 'confirme' : activeTab === 'pending' ? 'en_attente' : activeTab === 'failed' ? 'rejetee' : 'all' },
       });
-      
+
       if (paymentsResponse.data.success) {
-        const payments = paymentsResponse.data.data.map(p => ({
+        const payments = paymentsResponse.data.data.map((p) => ({
           id: p.id,
-          contribuable: p.contribuable || `${p.user?.nom || ''} ${p.user?.prenoms || ''}`.trim() || 'Contribuable inconnu',
-          nif: p.nif || p.user?.nif || 'N/A',
+          contribuable: p.contribuable,
+          nif: p.nif,
           montant: p.paymentAmount,
           typeImpot: p.typeImpot,
-          methodePaiement: getPaymentMethodByType(p.typeImpot),
-          reference: p.reference || p.id,
+          reference: p.reference,
           dateCreation: p.dateCreation,
           dateValidation: p.dateValidation,
           status: p.status,
           declarationId: p.declaration?.id,
-          userId: p.user?.id
+          userId: p.user?.id,
         }));
         setPaiements(payments);
         setFilteredPaiements(payments);
@@ -111,27 +94,33 @@ const PayementAdmin = () => {
         throw new Error(paymentsResponse.data.message || 'Erreur lors de la récupération des paiements');
       }
 
-     
-      const usersResponse = await axios.get(`${baseUrl}/api/users`, {
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+      const statsResponse = await axios.get(`${baseUrl}/api/admin/payments/stats`, {
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       });
-      
+
+      if (statsResponse.data.success) {
+        setStats(statsResponse.data.data);
+      } else {
+        throw new Error(statsResponse.data.message || 'Erreur lors de la récupération des statistiques');
+      }
+
+      const usersResponse = await axios.get(`${baseUrl}/api/users`, {
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      });
+
       if (usersResponse.data.success) {
-        // Filtrer pour ne récupérer que les clients (non admin)
-        const clientUsers = usersResponse.data.data.filter(user => !user.admin);
-        setUsers(clientUsers);
+        setUsers(usersResponse.data.data);
       } else {
         throw new Error(usersResponse.data.message || 'Erreur lors de la récupération des utilisateurs');
       }
-      
+
       setError(null);
     } catch (err) {
-      console.error('Error loading payments:', err);
       setError(err.response?.data?.message || 'Erreur lors de la récupération des données');
     } finally {
       setIsLoading(false);
     }
-  }, [activeTab, baseUrl]);
+  }, [activeTab, baseUrl, error]);
 
   useEffect(() => {
     loadPaiements();
@@ -141,20 +130,17 @@ const PayementAdmin = () => {
     let filtered = [...paiements];
 
     if (searchTerm) {
-      filtered = filtered.filter(p =>
-        p.contribuable.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        p.nif.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        p.id.toLowerCase().includes(searchTerm.toLowerCase())
+      filtered = filtered.filter(
+        (p) =>
+          p.contribuable.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          p.nif.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          p.id.toLowerCase().includes(searchTerm.toLowerCase()),
       );
-    }
-
-    if (filterMethod !== 'all') {
-      filtered = filtered.filter(p => p.methodePaiement === filterMethod);
     }
 
     if (filterPeriod !== 'all') {
       const now = new Date();
-      filtered = filtered.filter(p => {
+      filtered = filtered.filter((p) => {
         const creationDate = new Date(p.dateCreation);
         if (filterPeriod === 'today') {
           return creationDate.toDateString() === now.toDateString();
@@ -178,24 +164,22 @@ const PayementAdmin = () => {
       return;
     }
 
-    const amount = parseFloat(balanceAmount);
-    if (isNaN(amount) || amount <= 0) {
-      setError('Veuillez entrer un montant valide');
-      return;
-    }
-
     setIsLoading(true);
     try {
       const token = localStorage.getItem('token');
-      const response = await axios.post(`${baseUrl}/api/admin/payments/balance`, {
-        userId: selectedUser.id,
-        amount: amount,
-        action: balanceType === 'credit' ? 'add' : 'subtract',
-        reason: balanceReason,
-        agent: 'Admin'
-      }, {
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
-      });
+      const response = await axios.post(
+        `${baseUrl}/api/admin/payments/balance`,
+        {
+          userId: selectedUser.id,
+          amount: parseFloat(balanceAmount),
+          action: balanceType === 'credit' ? 'add' : 'subtract',
+          reason: balanceReason,
+          agent: 'Admin',
+        },
+        {
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        },
+      );
 
       if (response.data.success) {
         setShowBalanceModal(false);
@@ -204,24 +188,11 @@ const PayementAdmin = () => {
         setBalanceReason('');
         setBalanceType('credit');
         loadPaiements();
-        
-        // Rafraîchir la liste des utilisateurs pour avoir les soldes mis à jour
-        const usersResponse = await axios.get(`${baseUrl}/api/users`, {
-          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
-        });
-        
-        if (usersResponse.data.success) {
-          const clientUsers = usersResponse.data.data.filter(user => !user.admin);
-          setUsers(clientUsers);
-        }
-        
         setError(null);
-        alert(`Solde ${balanceType === 'credit' ? 'crédité' : 'débité'} avec succès!`);
       } else {
         throw new Error(response.data.message || 'Erreur lors de la mise à jour du solde');
       }
     } catch (err) {
-      console.error('Error updating balance:', err);
       setError(err.response?.data?.message || 'Erreur lors de la mise à jour du solde');
     } finally {
       setIsLoading(false);
@@ -230,17 +201,16 @@ const PayementAdmin = () => {
 
   const handleExportPDF = () => {
     try {
-      const dataToExport = filteredPaiements.map(p => ({
+      const dataToExport = filteredPaiements.map((p) => ({
         Contribuable: p.contribuable,
         NIF: p.nif,
         Montant: formatAmount(p.montant),
         'Type Impôt': p.typeImpot,
-        'Méthode': p.methodePaiement,
         Référence: p.reference,
         Date: new Date(p.dateCreation).toLocaleDateString('fr-FR'),
-        Statut: p.status === 'confirme' ? 'Confirmé' : p.status === 'en_attente' ? 'En attente' : 'Échoué'
+        Statut: p.status === 'confirme' ? 'Confirmé' : p.status === 'en_attente' ? 'En attente' : 'Échoué',
       }));
-      
+
       console.log('Export PDF:', dataToExport);
       setError('Export PDF en cours de développement');
     } catch (err) {
@@ -250,17 +220,16 @@ const PayementAdmin = () => {
 
   const handleExportExcel = () => {
     try {
-      const dataToExport = filteredPaiements.map(p => ({
+      const dataToExport = filteredPaiements.map((p) => ({
         Contribuable: p.contribuable,
         NIF: p.nif,
         Montant: p.montant,
         'Type Impôt': p.typeImpot,
-        'Méthode': p.methodePaiement,
         Référence: p.reference,
         Date: new Date(p.dateCreation).toLocaleDateString('fr-FR'),
-        Statut: p.status === 'confirme' ? 'Confirmé' : p.status === 'en_attente' ? 'En attente' : 'Échoué'
+        Statut: p.status === 'confirme' ? 'Confirmé' : p.status === 'en_attente' ? 'En attente' : 'Échoué',
       }));
-      
+
       console.log('Export Excel:', dataToExport);
       setError('Export Excel en cours de développement');
     } catch (err) {
@@ -280,15 +249,14 @@ const PayementAdmin = () => {
 
   const getMethodIcon = (method) => {
     switch (method) {
-      case 'Mobile Money':
+      case 'Airtel Money':
+      case 'MVola':
+      case 'Orange Money':
         return <FaMobileAlt />;
-      case 'Virement bancaire':
-      case 'Carte bancaire':
-        return <FaUniversity />;
       case 'PayPal':
         return <FaCreditCard />;
-      case 'Espèces':
-        return <FaMoneyBillWave />;
+      case 'BankCard':
+        return <FaUniversity />;
       default:
         return <FaMoneyBillWave />;
     }
@@ -310,15 +278,15 @@ const PayementAdmin = () => {
         <div className="error-message">
           <FaExclamationTriangle />
           {error}
-          <button 
+          <button
             onClick={() => setError(null)}
-            style={{ 
-              marginLeft: 'auto', 
-              background: 'none', 
-              border: 'none', 
-              color: 'inherit', 
+            style={{
+              marginLeft: 'auto',
+              background: 'none',
+              border: 'none',
+              color: 'inherit',
               cursor: 'pointer',
-              fontSize: '1.2rem'
+              fontSize: '1.2rem',
             }}
           >
             <FaTimes />
@@ -356,7 +324,7 @@ const PayementAdmin = () => {
           <div className="stat-content">
             <h3>{stats.failed}</h3>
             <p>Paiements Échoués</p>
-            <span className="stat-amount">{formatAmount(stats.failed * 50000)}</span>
+            <span className="stat-amount">{formatAmount(stats.failed)}</span>
           </div>
         </div>
 
@@ -373,36 +341,20 @@ const PayementAdmin = () => {
       </div>
 
       <div className="tabs-navigation">
-        <button
-          className={`tab-btn ${activeTab === 'confirmed' ? 'active' : ''}`}
-          onClick={() => setActiveTab('confirmed')}
-        >
-          <FaCheckCircle /> 
-          Confirmés
+        <button className={`tab-btn ${activeTab === 'confirmed' ? 'active' : ''}`} onClick={() => setActiveTab('confirmed')}>
+          <FaCheckCircle /> Confirmés
           <span className="tab-count">{stats.confirmed}</span>
         </button>
-        <button
-          className={`tab-btn ${activeTab === 'pending' ? 'active' : ''}`}
-          onClick={() => setActiveTab('pending')}
-        >
-          <FaClock /> 
-          En Attente
+        <button className={`tab-btn ${activeTab === 'pending' ? 'active' : ''}`} onClick={() => setActiveTab('pending')}>
+          <FaClock /> En Attente
           <span className="tab-count">{stats.pending}</span>
         </button>
-        <button
-          className={`tab-btn ${activeTab === 'failed' ? 'active' : ''}`}
-          onClick={() => setActiveTab('failed')}
-        >
-          <FaTimes /> 
-          Échoués
+        <button className={`tab-btn ${activeTab === 'failed' ? 'active' : ''}`} onClick={() => setActiveTab('failed')}>
+          <FaTimes /> Échoués
           <span className="tab-count">{stats.failed}</span>
         </button>
-        <button
-          className={`tab-btn ${activeTab === 'all' ? 'active' : ''}`}
-          onClick={() => setActiveTab('all')}
-        >
-          <FaMoneyBillWave /> 
-          Tous
+        <button className={`tab-btn ${activeTab === 'all' ? 'active' : ''}`} onClick={() => setActiveTab('all')}>
+          <FaMoneyBillWave /> Tous
           <span className="tab-count">{paiements.length}</span>
         </button>
       </div>
@@ -418,21 +370,15 @@ const PayementAdmin = () => {
           />
         </div>
         <div className="filters">
-          <select
-            value={filterMethod}
-            onChange={(e) => setFilterMethod(e.target.value)}
-          >
+          <select value={filterMethod} onChange={(e) => setFilterMethod(e.target.value)}>
             <option value="all">Toutes les méthodes</option>
-            <option value="Mobile Money">Mobile Money</option>
-            <option value="Virement bancaire">Virement bancaire</option>
-            <option value="Carte bancaire">Carte bancaire</option>
+            <option value="Airtel Money">Airtel Money</option>
+            <option value="MVola">MVola</option>
+            <option value="Orange Money">Orange Money</option>
             <option value="PayPal">PayPal</option>
-            <option value="Espèces">Espèces</option>
+            <option value="BankCard">Carte bancaire</option>
           </select>
-          <select
-            value={filterPeriod}
-            onChange={(e) => setFilterPeriod(e.target.value)}
-          >
+          <select value={filterPeriod} onChange={(e) => setFilterPeriod(e.target.value)}>
             <option value="all">Toutes périodes</option>
             <option value="today">Aujourd'hui</option>
             <option value="week">Cette semaine</option>
@@ -440,18 +386,10 @@ const PayementAdmin = () => {
           </select>
         </div>
         <div className="export-buttons">
-          <button 
-            className="export-btn pdf"
-            onClick={handleExportPDF}
-            disabled={isLoading}
-          >
+          <button className="export-btn pdf" onClick={handleExportPDF} disabled={isLoading}>
             <FaFilePdf /> Exporter PDF
           </button>
-          <button 
-            className="export-btn excel"
-            onClick={handleExportExcel}
-            disabled={isLoading}
-          >
+          <button className="export-btn excel" onClick={handleExportExcel} disabled={isLoading}>
             <FaFileExcel /> Exporter Excel
           </button>
         </div>
@@ -481,16 +419,9 @@ const PayementAdmin = () => {
                     <td>{paiement.nif}</td>
                     <td className="amount-cell">{formatAmount(paiement.montant)}</td>
                     <td>
-                      <span className={`type-badge ${paiement.typeImpot.toLowerCase()}`}>
-                        {paiement.typeImpot}
-                      </span>
+                      <span className={`type-badge ${paiement.typeImpot.toLowerCase()}`}>{paiement.typeImpot}</span>
                     </td>
-                    <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                        {getMethodIcon(paiement.methodePaiement)}
-                        <span>{paiement.methodePaiement}</span>
-                      </div>
-                    </td>
+                    <td>{getMethodIcon(paiement.typeImpot)}</td>
                     <td className="ref-cell">{paiement.reference}</td>
                     <td>{new Date(paiement.dateCreation).toLocaleDateString('fr-FR')}</td>
                     <td>
@@ -498,24 +429,20 @@ const PayementAdmin = () => {
                         {paiement.status === 'confirme' && <FaCheckCircle />}
                         {paiement.status === 'en_attente' && <FaClock />}
                         {paiement.status === 'rejetee' && <FaTimes />}
-                        {paiement.status === 'confirme' ? 'Confirmé' :
-                         paiement.status === 'en_attente' ? 'En attente' :
-                         paiement.status === 'rejetee' ? 'Échoué' : paiement.status}
+                        {paiement.status === 'confirme'
+                          ? 'Confirmé'
+                          : paiement.status === 'en_attente'
+                          ? 'En attente'
+                          : paiement.status === 'rejetee'
+                          ? 'Échoué'
+                          : paiement.status}
                       </span>
                     </td>
                     <td>
-                      <button 
-                        className="action-btn view"
-                        onClick={() => handleViewPayment(paiement)}
-                        title="Voir détails"
-                      >
+                      <button className="action-btn view" onClick={() => handleViewPayment(paiement)} title="Voir détails">
                         <FaEye />
                       </button>
-                      <button 
-                        className="action-btn edit"
-                        onClick={() => handleEditPayment(paiement)}
-                        title="Modifier"
-                      >
+                      <button className="action-btn edit" onClick={() => handleEditPayment(paiement)} title="Modifier">
                         <FaEdit />
                       </button>
                     </td>
@@ -534,17 +461,13 @@ const PayementAdmin = () => {
 
         {totalPages > 1 && (
           <div className="pagination">
-            <button
-              disabled={currentPage === 1 || isLoading}
-              onClick={() => setCurrentPage(prev => prev - 1)}
-            >
+            <button disabled={currentPage === 1 || isLoading} onClick={() => setCurrentPage((prev) => prev - 1)}>
               Précédent
             </button>
-            <span>Page {currentPage} sur {totalPages}</span>
-            <button
-              disabled={currentPage === totalPages || isLoading}
-              onClick={() => setCurrentPage(prev => prev + 1)}
-            >
+            <span>
+              Page {currentPage} sur {totalPages}
+            </span>
+            <button disabled={currentPage === totalPages || isLoading} onClick={() => setCurrentPage((prev) => prev + 1)}>
               Suivant
             </button>
           </div>
@@ -552,36 +475,33 @@ const PayementAdmin = () => {
       </div>
 
       <div className="balance-management">
-        <h2><FaWallet /> Gestion des Soldes</h2>
+        <h2>
+          <FaWallet /> Gestion des Soldes
+        </h2>
         <div className="balance-header">
           <select
             value={selectedUser?.id || ''}
             onChange={(e) => {
-              const user = users.find(u => u.id === parseInt(e.target.value));
+              const user = users.find((u) => u.id === parseInt(e.target.value));
               setSelectedUser(user || null);
               setError(null);
             }}
           >
             <option value="">Sélectionner un contribuable</option>
-            {users.map(user => (
+            {users.map((user) => (
               <option key={user.id} value={user.id}>
                 {user.nom} {user.prenoms} ({user.nif}) - {formatAmount(user.balance || 0)}
               </option>
             ))}
           </select>
-          <button
-            className="manage-balance-btn"
-            onClick={() => setShowBalanceModal(true)}
-            disabled={!selectedUser || isLoading}
-          >
+          <button className="manage-balance-btn" onClick={() => setShowBalanceModal(true)} disabled={!selectedUser || isLoading}>
             <FaEdit /> Ajuster le solde
           </button>
         </div>
 
         {selectedUser && (
           <div className="current-balance">
-            <FaUser /> {selectedUser.nom} {selectedUser.prenoms} - 
-            Solde actuel: <strong>{formatAmount(selectedUser.balance || 0)}</strong>
+            <FaUser /> {selectedUser.nom} {selectedUser.prenoms} - Solde actuel: <strong>{formatAmount(selectedUser.balance || 0)}</strong>
           </div>
         )}
 
@@ -604,10 +524,11 @@ const PayementAdmin = () => {
                   <FaTimes />
                 </button>
               </div>
-              
+
               <div className="modal-body">
                 <div className="current-balance">
-                  <FaUser /> {selectedUser.nom} {selectedUser.prenoms}<br />
+                  <FaUser /> {selectedUser.nom} {selectedUser.prenoms}
+                  <br />
                   <strong>Solde actuel: {formatAmount(selectedUser.balance || 0)}</strong>
                 </div>
 
@@ -656,10 +577,11 @@ const PayementAdmin = () => {
                 {balanceAmount && !isNaN(parseFloat(balanceAmount)) && (
                   <div className="balance-preview">
                     <strong>
-                      Nouveau solde: {formatAmount(
-                        balanceType === 'credit' 
+                      Nouveau solde:{' '}
+                      {formatAmount(
+                        balanceType === 'credit'
                           ? (selectedUser.balance || 0) + parseFloat(balanceAmount)
-                          : Math.max(0, (selectedUser.balance || 0) - parseFloat(balanceAmount))
+                          : Math.max(0, (selectedUser.balance || 0) - parseFloat(balanceAmount)),
                       )}
                     </strong>
                   </div>
@@ -667,7 +589,7 @@ const PayementAdmin = () => {
               </div>
 
               <div className="modal-footer">
-                <button 
+                <button
                   className="cancel-btn"
                   onClick={() => {
                     setShowBalanceModal(false);
@@ -681,12 +603,12 @@ const PayementAdmin = () => {
                 >
                   Annuler
                 </button>
-                <button 
+                <button
                   className="confirm-btn"
                   onClick={handleBalanceUpdate}
                   disabled={!selectedUser || !balanceAmount || !balanceReason || isLoading}
                 >
-                  {isLoading ? 'Traitement...' : 'Confirmer l\'ajustement'}
+                  {isLoading ? 'Traitement...' : "Confirmer l'ajustement"}
                 </button>
               </div>
             </div>
