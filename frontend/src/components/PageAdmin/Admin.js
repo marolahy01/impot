@@ -11,19 +11,21 @@ import Support from './Support';
 import Rapport from './Rapport';
 import UtilisateursAdmin from './UtilisateursAdmin';
 import SettingAdmin from './SettingAdmin';
+import './Admin.css';
 
 function Admin() {
   return (
-    <div style={{ display: 'flex', minHeight: '100vh' }}>
+    <div className="admin-layout">
       {/* Sidebar */}
       <Sidebar />
 
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+      {/* Main Content Area */}
+      <div className="admin-main">
         {/* Topbar */}
         <Topbar />
 
-        {/* Contenu principal */}
-        <main style={{ padding: '20px', flex: 1 }}>
+        {/* Content Area */}
+        <main className="admin-content">
           <Routes>
             {/* Route par défaut - redirige vers dashboard */}
             <Route path="/" element={<Navigate to="dashboard" replace />} />
