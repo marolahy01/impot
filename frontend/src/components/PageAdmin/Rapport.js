@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, ArcElement, LineElement, PointElement } from 'chart.js';
 import { Bar, Pie, Line } from 'react-chartjs-2';
-import { FaFileDownload, FaFilePdf, FaFileExcel, FaChartBar, FaFileAlt,FaCalendarAlt, FaFilter, FaSearch } from 'react-icons/fa';
+import { FaFileDownload, FaFilePdf, FaFileExcel, FaChartBar, FaFileAlt, FaCalendarAlt, FaFilter, FaSearch } from 'react-icons/fa';
 import axios from 'axios';
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
@@ -23,12 +23,6 @@ const Rapport = () => {
   const [reportData, setReportData] = useState(null);
   const [declarationsData, setDeclarationsData] = useState([]);
   const [receiptsData, setReceiptsData] = useState([]);
-
-  useEffect(() => {
-    fetchReportData();
-    fetchDeclarations();
-    fetchReceipts();
-  }, [selectedPeriod, selectedTaxType, startDate, endDate, searchTerm]);
 
   const fetchReportData = async () => {
     try {
@@ -57,7 +51,18 @@ const Rapport = () => {
         },
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
       });
-      setDeclarationsData(response.data.data);
+      // Normalize declaration data
+      const normalizedData = response.data.data.map(declaration => ({
+        ...declaration,
+        nif: declaration.nif || '',
+        contribuable: declaration.contribuable || '',
+        typeImpot: declaration.typeImpot || 'N/A',
+        periode: declaration.periode || '',
+        montant: declaration.montant || 0,
+        status: declaration.status || 'Inconnu',
+        dateSoumission: declaration.dateSoumission || ''
+      }));
+      setDeclarationsData(normalizedData);
       setError(null);
     } catch (err) {
       setError(err.response?.data?.message || 'Erreur lors du chargement des déclarations');
@@ -78,7 +83,18 @@ const Rapport = () => {
         },
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
       });
-      setReceiptsData(response.data.data);
+      // Normalize receipt data
+      const normalizedData = response.data.data.map(receipt => ({
+        ...receipt,
+        reference: receipt.reference || '',
+        nif: receipt.nif || '',
+        contribuable: receipt.contribuable || '',
+        typeImpot: receipt.typeImpot || 'N/A',
+        montant: receipt.montant || 0,
+        dateCreation: receipt.dateCreation || '',
+        status: receipt.status || 'Inconnu'
+      }));
+      setReceiptsData(normalizedData);
       setError(null);
     } catch (err) {
       setError(err.response?.data?.message || 'Erreur lors du chargement des reçus');
@@ -86,6 +102,12 @@ const Rapport = () => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchReportData();
+    fetchDeclarations();
+    fetchReceipts();
+  }, [selectedPeriod, selectedTaxType, startDate, endDate, searchTerm, fetchDeclarations, fetchReceipts]);
 
   const chartData = reportData ? {
     declarations: {
@@ -143,21 +165,55 @@ const Rapport = () => {
 
   const downloadReceipt = (receipt) => {
     const doc = new jsPDF();
-    doc.text(`Reçu de Paiement #${receipt.reference}`, 20, 20);
+    doc.text(`Reçu de Paiement #${receipt.reference || 'N/A'}`, 20, 20);
     doc.autoTable({
       startY: 30,
       head: [['Champ', 'Valeur']],
       body: [
-        ['Référence', receipt.reference],
-        ['NIF', receipt.nif],
-        ['Contribuable', receipt.contribuable],
-        ['Type', receipt.typeImpot],
-        ['Montant', `${receipt.montant.toLocaleString('fr-FR')} Ar`],
-        ['Date', receipt.dateCreation],
-        ['Statut', receipt.status]
+        ['Référence', receipt.reference || 'N/A'],
+        ['NIF', receipt.nif || 'N/A'],
+        ['Contribuable', receipt.contribuable || 'N/A'],
+        ['Type', receipt.typeImpot || 'N/A'],
+        ['Montant', `${(receipt.montant || 0).toLocaleString('fr-FR')} Ar`],
+        ['Date', receipt.dateCreation || 'N/A'],
+        ['Statut', receipt.status || 'Inconnu']
       ]
     });
-    doc.save(`receipt_${receipt.reference}.pdf`);
+    doc.save(`receipt_${receipt.reference || 'unknown'}.pdf`);
+  };
+
+  const exportDeclarationsToExcel = () => {
+    const worksheet = XLSX.utils.json_to_sheet(declarationsData.map(declaration => ({
+      Contribuable: declaration.contribuable || 'N/A',
+      NIF: declaration.nif || 'N/A',
+      'Type Impôt': declaration.typeImpot || 'N/A',
+      Période: declaration.periode || 'N/A',
+      Montant: (declaration.montant || 0).toLocaleString('fr-FR') + ' Ar',
+      Statut: declaration.status || 'Inconnu',
+      'Date Soumission': declaration.dateSoumission ? new Date(declaration.dateSoumission).toLocaleDateString('fr-FR') : 'N/A'
+    })));
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Déclarations');
+    XLSX.writeFile(workbook, 'declarations.xlsx');
+  };
+
+  const exportDeclarationsToPDF = () => {
+    const doc = new jsPDF();
+    doc.text('Rapport des Déclarations', 20, 20);
+    doc.autoTable({
+      startY: 30,
+      head: [['Contribuable', 'NIF', 'Type Impôt', 'Période', 'Montant', 'Statut', 'Date Soumission']],
+      body: declarationsData.map(declaration => [
+        declaration.contribuable || 'N/A',
+        declaration.nif || 'N/A',
+        declaration.typeImpot || 'N/A',
+        declaration.periode || 'N/A',
+        `${(declaration.montant || 0).toLocaleString('fr-FR')} Ar`,
+        declaration.status || 'Inconnu',
+        declaration.dateSoumission ? new Date(declaration.dateSoumission).toLocaleDateString('fr-FR') : 'N/A'
+      ])
+    });
+    doc.save('declarations.pdf');
   };
 
   return (
@@ -287,10 +343,10 @@ const Rapport = () => {
               </div>
             </div>
             <div className="export-options">
-              <button className="export-btn pdf">
+              <button className="export-btn pdf" onClick={exportDeclarationsToPDF}>
                 <FaFilePdf /> Exporter en PDF
               </button>
-              <button className="export-btn excel">
+              <button className="export-btn excel" onClick={exportDeclarationsToExcel}>
                 <FaFileExcel /> Exporter en Excel
               </button>
             </div>
@@ -311,17 +367,17 @@ const Rapport = () => {
               <tbody>
                 {declarationsData.map(declaration => (
                   <tr key={declaration.id}>
-                    <td><strong>{declaration.contribuable}</strong></td>
-                    <td>{declaration.nif}</td>
-                    <td>{declaration.typeImpot}</td>
-                    <td>{declaration.periode}</td>
-                    <td>{declaration.montant.toLocaleString('fr-FR')} Ar</td>
+                    <td><strong>{declaration.contribuable || 'N/A'}</strong></td>
+                    <td>{declaration.nif || 'N/A'}</td>
+                    <td>{declaration.typeImpot || 'N/A'}</td>
+                    <td>{declaration.periode || 'N/A'}</td>
+                    <td>{(declaration.montant || 0).toLocaleString('fr-FR')} Ar</td>
                     <td>
-                      <span className={`status ${declaration.status.toLowerCase()}`}>
-                        {declaration.status}
+                      <span className={`status ${declaration.status ? declaration.status.toLowerCase() : 'inconnu'}`}>
+                        {declaration.status || 'Inconnu'}
                       </span>
                     </td>
-                    <td>{new Date(declaration.dateSoumission).toLocaleDateString('fr-FR')}</td>
+                    <td>{declaration.dateSoumission ? new Date(declaration.dateSoumission).toLocaleDateString('fr-FR') : 'N/A'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -383,16 +439,16 @@ const Rapport = () => {
               <tbody>
                 {filteredReceipts.map(receipt => (
                   <tr key={receipt.id}>
-                    <td><strong>{receipt.reference}</strong></td>
-                    <td>{receipt.nif}</td>
-                    <td>{receipt.contribuable}</td>
+                    <td><strong>{receipt.reference || 'N/A'}</strong></td>
+                    <td>{receipt.nif || 'N/A'}</td>
+                    <td>{receipt.contribuable || 'N/A'}</td>
                     <td>
-                      <span className={`tax-type ${receipt.typeImpot?.toLowerCase().replace(' ', '-') || ''}`}>
+                      <span className={`tax-type ${receipt.typeImpot ? receipt.typeImpot.toLowerCase().replace(' ', '-') : 'na'}`}>
                         {receipt.typeImpot || 'N/A'}
                       </span>
                     </td>
-                    <td>{receipt.montant.toLocaleString('fr-FR')} Ar</td>
-                    <td>{receipt.dateCreation}</td>
+                    <td>{(receipt.montant || 0).toLocaleString('fr-FR')} Ar</td>
+                    <td>{receipt.dateCreation || 'N/A'}</td>
                     <td>
                       <button
                         onClick={() => downloadReceipt(receipt)}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { FaFileAlt, FaCheckCircle, FaCreditCard, FaMoneyBillWave, FaUsers, FaPlus } from 'react-icons/fa';
+import { FaFileAlt, FaCheckCircle, FaCreditCard, FaMoneyBillWave, FaUsers} from 'react-icons/fa';
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, ArcElement } from 'chart.js';
 import { Bar, Pie } from 'react-chartjs-2';
 import axios from 'axios';
@@ -18,11 +18,9 @@ const DashboardAdmin = () => {
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [recentActivity, setRecentActivity] = useState([]);
 
   useEffect(() => {
     fetchStats();
-    fetchRecentActivity();
   }, []);
 
   const fetchStats = async () => {
@@ -43,28 +41,6 @@ const DashboardAdmin = () => {
       setError(null);
     } catch (err) {
       setError(err.response?.data?.message || 'Erreur lors du chargement des statistiques');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchRecentActivity = async () => {
-    try {
-      setLoading(true);
-      const response = await axios.get(`${process.env.REACT_APP_API_URL || 'http://localhost:8080'}/api/admin/payments`, {
-        params: { status: 'all', limit: 5 },
-        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-      });
-      setRecentActivity(response.data.data.map(payment => ({
-        id: payment.id,
-        type: 'payment',
-        message: `Paiement ${payment.typeImpot || 'N/A'} de ${payment.montant?.toLocaleString('fr-FR') || 0} Ar (${payment.status || 'N/A'})`,
-        time: payment.dateCreation ? new Date(payment.dateCreation).toLocaleString('fr-FR') : 'N/A',
-        icon: FaCreditCard
-      })));
-      setError(null);
-    } catch (err) {
-      setError(err.response?.data?.message || 'Erreur lors du chargement des activités récentes');
     } finally {
       setLoading(false);
     }
@@ -99,31 +75,10 @@ const DashboardAdmin = () => {
     }
   };
 
-  const quickActions = [
-    {
-      title: 'Gestion Utilisateurs',
-      icon: FaUsers,
-      color: '#667eea',
-      action: () => window.location.href = '/admin/users'
-    },
-    {
-      title: 'Rapports Détaillés',
-      icon: FaFileAlt,
-      color: '#28a745',
-      action: () => window.location.href = '/admin/rapports'
-    },
-    {
-      title: 'Nouvelle Déclaration',
-      icon: FaPlus,
-      color: '#06b6d4',
-      action: () => window.location.href = '/admin/declarations/new'
-    }
-  ];
-
   return (
     <div className="dashboard-admin">
       {loading && <div className="loading">Chargement...</div>}
-      {error && <div className="error">{error}</div>}
+      {error && <div className="error-message">Erreur: {error}</div>}
       <div className="dashboard-header">
         <h1>Tableau de Bord Admin</h1>
         <p>Gérez les déclarations, paiements et utilisateurs en temps réel</p>
@@ -187,50 +142,6 @@ const DashboardAdmin = () => {
             <h3>Recettes par Type d'Impôt</h3>
           </div>
           <Bar data={chartData.recettes} options={{ responsive: true, plugins: { legend: { position: 'bottom' } } }} />
-        </div>
-      </div>
-      <div className="bottom-section">
-        <div className="activity-section">
-          <div className="section-header">
-            <h3>Activités Récentes</h3>
-          </div>
-          <div className="activity-timeline">
-            {recentActivity.map((activity) => {
-              const IconComponent = activity.icon;
-              return (
-                <div key={activity.id} className="activity-item">
-                  <div className="activity-icon">
-                    <IconComponent />
-                  </div>
-                  <div className="activity-content">
-                    <p className="activity-message">{activity.message}</p>
-                    <span className="activity-time">{activity.time}</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-        <div className="quick-actions">
-          <div className="section-header">
-            <h3>Actions Rapides</h3>
-          </div>
-          <div className="actions-grid">
-            {quickActions.map((action, index) => {
-              const IconComponent = action.icon;
-              return (
-                <button 
-                  key={index} 
-                  className="action-btn"
-                  onClick={action.action}
-                  style={{ borderColor: action.color, color: action.color }}
-                >
-                  <IconComponent className="action-icon" />
-                  <span>{action.title}</span>
-                </button>
-              );
-            })}
-          </div>
         </div>
       </div>
     </div>

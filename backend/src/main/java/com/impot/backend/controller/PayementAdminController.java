@@ -2,6 +2,7 @@ package com.impot.backend.controller;
 
 import com.impot.backend.model.Payment;
 import com.impot.backend.model.User;
+import com.impot.backend.service.AuthService;
 import com.impot.backend.service.PaymentService;
 import lombok.Data;
 import org.slf4j.Logger;
@@ -18,9 +19,11 @@ public class PayementAdminController {
 
     private static final Logger logger = LoggerFactory.getLogger(PayementAdminController.class);
     private final PaymentService paymentService;
+    private final AuthService authService;
 
-    public PayementAdminController(PaymentService paymentService) {
+    public PayementAdminController(PaymentService paymentService, AuthService authService) {
         this.paymentService = paymentService;
+        this.authService = authService;
     }
 
     @GetMapping
@@ -51,13 +54,14 @@ public class PayementAdminController {
             }
             
             String token = authHeader.substring(7);
+            User admin = authService.validateToken(token, true);
             
-            // Utiliser la nouvelle méthode avec token pour gérer correctement les soldes admin
-            User user = paymentService.updateUserBalanceWithToken(
+            User user = paymentService.updateUserBalance(
                     request.getUserId(),
                     request.getAmount(),
                     request.getAction(),
-                    token
+                    admin.getEmail(),
+                    request.getPassword()
             );
             return ResponseEntity.ok(new Response("Solde mis à jour par l'admin", true, user));
         } catch (IllegalArgumentException e) {
@@ -90,7 +94,7 @@ public class PayementAdminController {
         private Double amount;
         private String action; // "add" pour crédit, "subtract" pour débit
         private String reason; // Raison de l'ajustement
-        private String agent; // Nom de l'agent (optionnel, pour les logs)
+        private String password; // Admin password for validation
     }
 
     @Data
