@@ -7,7 +7,10 @@ import com.impot.backend.model.User;
 import com.impot.backend.repository.DeclarationRepository;
 import com.impot.backend.repository.UserRepository;
 import lombok.Data;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -16,19 +19,33 @@ import java.util.List;
 @Service
 public class DeclarationService {
 
+    private static final Logger logger = LoggerFactory.getLogger(DeclarationService.class);
+    
     private final DeclarationRepository declarationRepository;
     private final UserRepository userRepository;
     private final ObjectMapper objectMapper;
+    private final NotificationService notificationService;
 
-    public DeclarationService(DeclarationRepository declarationRepository, UserRepository userRepository, ObjectMapper objectMapper) {
+    public DeclarationService(DeclarationRepository declarationRepository, 
+                            UserRepository userRepository, 
+                            ObjectMapper objectMapper,
+                            NotificationService notificationService) {
         this.declarationRepository = declarationRepository;
         this.userRepository = userRepository;
         this.objectMapper = objectMapper;
+        this.notificationService = notificationService;
+        logger.info("DeclarationService initialized successfully");
     }
 
+    @Transactional
     public Declaration createDeclaration(DeclarationRequest request, String token) throws JsonProcessingException {
+        logger.info("Creating new declaration for user with token");
+        
         User user = userRepository.findByToken(token)
-                .orElseThrow(() -> new IllegalArgumentException("Utilisateur non trouvé"));
+                .orElseThrow(() -> {
+                    logger.error("User not found for token");
+                    return new IllegalArgumentException("Utilisateur non trouvé");
+                });
         
         Declaration declaration = new Declaration();
         declaration.setId(generateDeclarationId());
@@ -39,7 +56,7 @@ public class DeclarationService {
         declaration.setMontant(calculateTax(request));
         declaration.setDateSoumission(LocalDate.now());
         declaration.setStatus("en_attente");
-        declaration.setAgent("System");
+        declaration.setAgent("Système");
         declaration.setIncomes(request.getIncomes() != null ? objectMapper.writeValueAsString(request.getIncomes()) : "{}");
         declaration.setDeductions(request.getDeductions() != null ? objectMapper.writeValueAsString(request.getDeductions()) : "{}");
         declaration.setDescription(request.getDescription());
@@ -48,12 +65,29 @@ public class DeclarationService {
         declaration.setDeadlineDate(LocalDate.now().plusDays(30));
         declaration.setUser(user);
 
-        return declarationRepository.save(declaration);
+        Declaration savedDeclaration = declarationRepository.save(declaration);
+        logger.info("Declaration {} created successfully", savedDeclaration.getId());
+        
+        // Envoyer notification de soumission
+        try {
+            notificationService.notifyDeclarationSubmitted(savedDeclaration);
+            logger.info("Submission notification sent for declaration {}", savedDeclaration.getId());
+        } catch (Exception e) {
+            logger.error("Failed to send submission notification: {}", e.getMessage());
+        }
+
+        return savedDeclaration;
     }
 
+    @Transactional
     public Declaration saveDraft(DeclarationRequest request, String token) throws JsonProcessingException {
+        logger.info("Saving draft declaration");
+        
         User user = userRepository.findByToken(token)
-                .orElseThrow(() -> new IllegalArgumentException("Utilisateur non trouvé"));
+                .orElseThrow(() -> {
+                    logger.error("User not found for token");
+                    return new IllegalArgumentException("Utilisateur non trouvé");
+                });
         
         Declaration declaration = new Declaration();
         declaration.setId(generateDeclarationId());
@@ -64,7 +98,7 @@ public class DeclarationService {
         declaration.setMontant(calculateTax(request));
         declaration.setDateSoumission(LocalDate.now());
         declaration.setStatus("brouillon");
-        declaration.setAgent("System");
+        declaration.setAgent("Système");
         declaration.setIncomes(request.getIncomes() != null ? objectMapper.writeValueAsString(request.getIncomes()) : "{}");
         declaration.setDeductions(request.getDeductions() != null ? objectMapper.writeValueAsString(request.getDeductions()) : "{}");
         declaration.setDescription(request.getDescription());
@@ -73,51 +107,120 @@ public class DeclarationService {
         declaration.setDeadlineDate(LocalDate.now().plusDays(30));
         declaration.setUser(user);
 
-        return declarationRepository.save(declaration);
+        Declaration savedDeclaration = declarationRepository.save(declaration);
+        logger.info("Draft declaration {} saved successfully", savedDeclaration.getId());
+        
+        return savedDeclaration;
     }
 
     public Declaration getDeclaration(Integer id, String token) {
+        logger.info("Fetching declaration with ID: {}", id);
+        
         User user = userRepository.findByToken(token)
                 .orElseThrow(() -> new IllegalArgumentException("Utilisateur non trouvé"));
+        
         Declaration declaration = declarationRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Déclaration non trouvée"));
+                .orElseThrow(() -> {
+                    logger.error("Declaration {} not found", id);
+                    return new IllegalArgumentException("Déclaration non trouvée");
+                });
         
         if (!user.isAdmin() && !declaration.getUser().getId().equals(user.getId())) {
+            logger.error("User {} attempted to access declaration {} without permission", user.getId(), id);
             throw new IllegalArgumentException("Accès non autorisé");
         }
+        
         return declaration;
     }
 
     public List<Declaration> getUserDeclarations(String token) {
+        logger.info("Fetching declarations for user");
+        
         User user = userRepository.findByToken(token)
                 .orElseThrow(() -> new IllegalArgumentException("Utilisateur non trouvé"));
-        return declarationRepository.findByUserId(user.getId());
+        
+        List<Declaration> declarations = declarationRepository.findByUserId(user.getId());
+        logger.info("Found {} declarations for user {}", declarations.size(), user.getId());
+        
+        return declarations;
     }
 
     public List<Declaration> getFilteredDeclarations(String status, String typeImpot, String periode, String search) {
+        logger.info("Fetching filtered declarations: status={}, type={}, periode={}, search={}", 
+                   status, typeImpot, periode, search);
+        
         return declarationRepository.findFilteredDeclarations(status, typeImpot, periode, search);
     }
 
-    public Declaration updateDeclarationStatus(Integer id, String status, String token) {
+    @Transactional
+    public Declaration updateDeclarationStatus(Integer id, String status, String token, String reason) {
+        logger.info("Updating declaration {} status to {}", id, status);
+        
         User user = userRepository.findByToken(token)
                 .orElseThrow(() -> new IllegalArgumentException("Utilisateur non trouvé"));
+        
         if (!user.isAdmin()) {
+            logger.error("User {} is not admin, cannot update status", user.getId());
             throw new IllegalArgumentException("Accès admin requis");
         }
+        
         Declaration declaration = declarationRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Déclaration non trouvée"));
+                .orElseThrow(() -> {
+                    logger.error("Declaration {} not found", id);
+                    return new IllegalArgumentException("Déclaration non trouvée");
+                });
+        
+        String oldStatus = declaration.getStatus();
         declaration.setStatus(status);
         declaration.setAgent(user.getNom() + " " + user.getPrenoms());
         declaration.setUpdatedAt(LocalDateTime.now());
-        return declarationRepository.save(declaration);
+        
+        Declaration savedDeclaration = declarationRepository.save(declaration);
+        logger.info("Declaration {} status updated from {} to {}", id, oldStatus, status);
+        
+        // Envoyer notifications selon le statut
+        try {
+            switch (status) {
+                case "validee":
+                    notificationService.notifyDeclarationValidated(savedDeclaration);
+                    logger.info("Validation notification sent for declaration {}", id);
+                    break;
+                case "rejetee":
+                    notificationService.notifyDeclarationRejected(savedDeclaration, 
+                        reason != null ? reason : "Informations incomplètes ou incorrectes");
+                    logger.info("Rejection notification sent for declaration {}", id);
+                    break;
+                case "en_revision":
+                    notificationService.notifyDeclarationUnderReview(savedDeclaration);
+                    logger.info("Under review notification sent for declaration {}", id);
+                    break;
+                default:
+                    logger.debug("No notification sent for status: {}", status);
+            }
+        } catch (Exception e) {
+            logger.error("Failed to send status update notification: {}", e.getMessage());
+        }
+        
+        return savedDeclaration;
     }
 
+    @Transactional
     public Declaration createAdminDeclaration(AdminDeclarationRequest request, String token) throws JsonProcessingException {
+        logger.info("Creating admin declaration for NIF: {}", request.getNif());
+        
         User user = userRepository.findByToken(token)
                 .orElseThrow(() -> new IllegalArgumentException("Utilisateur non trouvé"));
+        
         if (!user.isAdmin()) {
+            logger.error("User {} is not admin, cannot create admin declaration", user.getId());
             throw new IllegalArgumentException("Accès admin requis");
         }
+
+        User targetUser = userRepository.findByNif(request.getNif())
+                .orElseThrow(() -> {
+                    logger.error("Target user with NIF {} not found", request.getNif());
+                    return new IllegalArgumentException("Utilisateur avec ce NIF non trouvé");
+                });
 
         Declaration declaration = new Declaration();
         declaration.setId(generateDeclarationId());
@@ -135,15 +238,26 @@ public class DeclarationService {
         declaration.setCreatedAt(LocalDateTime.now());
         declaration.setUpdatedAt(LocalDateTime.now());
         declaration.setDeadlineDate(LocalDate.now().plusDays(30));
-        declaration.setUser(userRepository.findByNif(request.getNif())
-                .orElseThrow(() -> new IllegalArgumentException("Utilisateur non trouvé")));
+        declaration.setUser(targetUser);
 
-        return declarationRepository.save(declaration);
+        Declaration savedDeclaration = declarationRepository.save(declaration);
+        logger.info("Admin declaration {} created successfully", savedDeclaration.getId());
+        
+        // Notification de soumission
+        try {
+            notificationService.notifyDeclarationSubmitted(savedDeclaration);
+        } catch (Exception e) {
+            logger.error("Failed to send submission notification: {}", e.getMessage());
+        }
+
+        return savedDeclaration;
     }
 
     public String exportDeclarations(String format, String status, String typeImpot, String periode, String search) {
+        logger.info("Exporting declarations in {} format", format);
+        
         List<Declaration> declarations = getFilteredDeclarations(status, typeImpot, periode, search);
-        // Placeholder for export logic (PDF/Excel)
+        
         return "Export in " + format + " format for " + declarations.size() + " declarations";
     }
 
@@ -151,31 +265,60 @@ public class DeclarationService {
         double totalIncome = request.getIncomes() != null ? request.getIncomes().stream()
                 .mapToDouble(item -> item.getAmount() != null ? item.getAmount() : 0.0)
                 .sum() : 0.0;
+        
         double totalDeductions = request.getDeductions() != null ? request.getDeductions().stream()
                 .mapToDouble(item -> item.getAmount() != null ? item.getAmount() : 0.0)
                 .sum() : 0.0;
+        
         double taxableIncome = Math.max(0, totalIncome - totalDeductions);
 
-        if (taxableIncome > 50000) {
-            return taxableIncome * 0.3;
-        } else if (taxableIncome > 25000) {
-            return taxableIncome * 0.2;
-        } else if (taxableIncome > 10000) {
-            return taxableIncome * 0.15;
-        } else {
-            return taxableIncome * 0.1;
+        // Calcul selon le type d'impôt
+        String declarationType = request.getDeclarationType();
+        double tax = 0.0;
+
+        switch (declarationType) {
+            case "IR":
+            case "IRSA":
+                if (taxableIncome > 1000000) {
+                    tax = taxableIncome * 0.30;
+                } else if (taxableIncome > 500000) {
+                    tax = taxableIncome * 0.25;
+                } else if (taxableIncome > 250000) {
+                    tax = taxableIncome * 0.20;
+                } else if (taxableIncome > 100000) {
+                    tax = taxableIncome * 0.15;
+                } else {
+                    tax = taxableIncome * 0.10;
+                }
+                break;
+            case "IS":
+                tax = taxableIncome * 0.20;
+                break;
+            case "TVA":
+                tax = taxableIncome * 0.20;
+                break;
+            case "IRCM":
+                tax = taxableIncome * 0.15;
+                break;
+            default:
+                tax = taxableIncome * 0.15;
         }
+
+        logger.debug("Calculated tax: {} for taxable income: {}", tax, taxableIncome);
+        return tax;
     }
 
     private Integer generateDeclarationId() {
-        // Simple ID generation; in production, use a more robust method
-        return declarationRepository.findAll().size() + 1;
+        List<Declaration> allDeclarations = declarationRepository.findAll();
+        return allDeclarations.isEmpty() ? 1 : allDeclarations.size() + 1;
     }
 
     @Data
     public static class DeclarationRequest {
         private String declarationType;
         private String periode;
+        private String trimestre;
+        private String mois;
         private List<IncomeItem> incomes;
         private List<DeductionItem> deductions;
         private String description;
@@ -184,6 +327,10 @@ public class DeclarationService {
         public void setDeclarationType(String declarationType) { this.declarationType = declarationType; }
         public String getPeriode() { return periode; }
         public void setPeriode(String periode) { this.periode = periode; }
+        public String getTrimestre() { return trimestre; }
+        public void setTrimestre(String trimestre) { this.trimestre = trimestre; }
+        public String getMois() { return mois; }
+        public void setMois(String mois) { this.mois = mois; }
         public List<IncomeItem> getIncomes() { return incomes; }
         public void setIncomes(List<IncomeItem> incomes) { this.incomes = incomes; }
         public List<DeductionItem> getDeductions() { return deductions; }

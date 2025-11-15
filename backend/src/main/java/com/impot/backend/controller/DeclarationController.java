@@ -15,6 +15,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/declarations")
+@CrossOrigin(origins = "*")
 public class DeclarationController {
 
     private static final Logger logger = LoggerFactory.getLogger(DeclarationController.class);
@@ -25,14 +26,14 @@ public class DeclarationController {
     }
 
     @PostMapping("/create")
-    public ResponseEntity<?> createDeclaration(@RequestBody DeclarationRequest request, @RequestHeader("Authorization") String authHeader) {
+    public ResponseEntity<?> createDeclaration(@RequestBody DeclarationRequest request, 
+                                              @RequestHeader("Authorization") String authHeader) {
         logger.info("Received declaration creation request");
         try {
             if (authHeader == null || !authHeader.startsWith("Bearer ")) {
                 throw new IllegalArgumentException("Token manquant ou invalide");
             }
             String token = authHeader.substring(7);
-            logger.debug("Processing declaration creation with token: {}", token);
             Declaration declaration = declarationService.createDeclaration(request, token);
             logger.info("Declaration created successfully: {}", declaration.getId());
             return ResponseEntity.ok(new Response("Déclaration créée avec succès", true, declaration));
@@ -46,14 +47,14 @@ public class DeclarationController {
     }
 
     @PostMapping("/save-draft")
-    public ResponseEntity<?> saveDraft(@RequestBody DeclarationRequest request, @RequestHeader("Authorization") String authHeader) {
+    public ResponseEntity<?> saveDraft(@RequestBody DeclarationRequest request, 
+                                      @RequestHeader("Authorization") String authHeader) {
         logger.info("Received draft save request");
         try {
             if (authHeader == null || !authHeader.startsWith("Bearer ")) {
                 throw new IllegalArgumentException("Token manquant ou invalide");
             }
             String token = authHeader.substring(7);
-            logger.debug("Saving draft with token: {}", token);
             Declaration declaration = declarationService.saveDraft(request, token);
             logger.info("Draft saved successfully: {}", declaration.getId());
             return ResponseEntity.ok(new Response("Brouillon sauvegardé avec succès", true, declaration));
@@ -67,14 +68,14 @@ public class DeclarationController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<?> getDeclaration(@PathVariable Integer id, @RequestHeader("Authorization") String authHeader) {
+    public ResponseEntity<?> getDeclaration(@PathVariable Integer id, 
+                                           @RequestHeader("Authorization") String authHeader) {
         logger.info("Received request to get declaration: {}", id);
         try {
             if (authHeader == null || !authHeader.startsWith("Bearer ")) {
                 throw new IllegalArgumentException("Token manquant ou invalide");
             }
             String token = authHeader.substring(7);
-            logger.debug("Fetching declaration with token: {}", token);
             Declaration declaration = declarationService.getDeclaration(id, token);
             return ResponseEntity.ok(new Response("Déclaration récupérée", true, declaration));
         } catch (Exception e) {
@@ -91,7 +92,6 @@ public class DeclarationController {
                 throw new IllegalArgumentException("Token manquant ou invalide");
             }
             String token = authHeader.substring(7);
-            logger.debug("Fetching user declarations with token: {}", token);
             List<Declaration> declarations = declarationService.getUserDeclarations(token);
             return ResponseEntity.ok(new Response("Déclarations récupérées", true, declarations));
         } catch (Exception e) {
@@ -112,9 +112,8 @@ public class DeclarationController {
             if (authHeader == null || !authHeader.startsWith("Bearer ")) {
                 throw new IllegalArgumentException("Token manquant ou invalide");
             }
-            String token = authHeader.substring(7);
-            logger.debug("Fetching filtered declarations with token: {}", token);
-            List<Declaration> declarations = declarationService.getFilteredDeclarations(status, typeImpot, periode, search);
+            List<Declaration> declarations = declarationService.getFilteredDeclarations(
+                status, typeImpot, periode, search);
             return ResponseEntity.ok(new Response("Déclarations récupérées", true, declarations));
         } catch (Exception e) {
             logger.error("Failed to get filtered declarations: {}", e.getMessage());
@@ -123,15 +122,19 @@ public class DeclarationController {
     }
 
     @PostMapping("/admin/update-status/{id}")
-    public ResponseEntity<?> updateDeclarationStatus(@PathVariable Integer id, @RequestBody StatusUpdateRequest request, @RequestHeader("Authorization") String authHeader) {
-        logger.info("Received request to update declaration status: {}", id);
+    public ResponseEntity<?> updateDeclarationStatus(
+            @PathVariable Integer id, 
+            @RequestBody StatusUpdateRequest request, 
+            @RequestHeader("Authorization") String authHeader) {
+        logger.info("Received request to update declaration {} status to {}", id, request.getStatus());
         try {
             if (authHeader == null || !authHeader.startsWith("Bearer ")) {
                 throw new IllegalArgumentException("Token manquant ou invalide");
             }
             String token = authHeader.substring(7);
-            logger.debug("Updating declaration status with token: {}", token);
-            Declaration declaration = declarationService.updateDeclarationStatus(id, request.getStatus(), token);
+            Declaration declaration = declarationService.updateDeclarationStatus(
+                id, request.getStatus(), token, request.getReason());
+            logger.info("Declaration {} status updated to {}", id, request.getStatus());
             return ResponseEntity.ok(new Response("Statut mis à jour", true, declaration));
         } catch (Exception e) {
             logger.error("Failed to update declaration status: {}", e.getMessage());
@@ -140,14 +143,15 @@ public class DeclarationController {
     }
 
     @PostMapping("/admin/create")
-    public ResponseEntity<?> createAdminDeclaration(@RequestBody AdminDeclarationRequest request, @RequestHeader("Authorization") String authHeader) {
+    public ResponseEntity<?> createAdminDeclaration(
+            @RequestBody AdminDeclarationRequest request, 
+            @RequestHeader("Authorization") String authHeader) {
         logger.info("Received admin declaration creation request");
         try {
             if (authHeader == null || !authHeader.startsWith("Bearer ")) {
                 throw new IllegalArgumentException("Token manquant ou invalide");
             }
             String token = authHeader.substring(7);
-            logger.debug("Creating admin declaration with token: {}", token);
             Declaration declaration = declarationService.createAdminDeclaration(request, token);
             logger.info("Admin declaration created successfully: {}", declaration.getId());
             return ResponseEntity.ok(new Response("Déclaration créée avec succès", true, declaration));
@@ -173,8 +177,6 @@ public class DeclarationController {
             if (authHeader == null || !authHeader.startsWith("Bearer ")) {
                 throw new IllegalArgumentException("Token manquant ou invalide");
             }
-            String token = authHeader.substring(7);
-            logger.debug("Exporting declarations with token: {}", token);
             String result = declarationService.exportDeclarations(format, status, typeImpot, periode, search);
             return ResponseEntity.ok(new Response("Export réussi", true, result));
         } catch (Exception e) {
@@ -204,6 +206,7 @@ public class DeclarationController {
     @Data
     static class StatusUpdateRequest {
         private String status;
+        private String reason; // Raison du rejet ou commentaire
 
         public String getStatus() {
             return status;
@@ -211,6 +214,14 @@ public class DeclarationController {
 
         public void setStatus(String status) {
             this.status = status;
+        }
+
+        public String getReason() {
+            return reason;
+        }
+
+        public void setReason(String reason) {
+            this.reason = reason;
         }
     }
 }

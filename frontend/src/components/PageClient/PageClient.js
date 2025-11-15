@@ -6,16 +6,16 @@ import NewDeclaration from './NewDeclaration';
 import Payments from './Payments';
 import History from './History';
 import Settings from './Settings';
-import Notifications from './Notifications';
+import NotificationsClient from './NotificationsClient';
 import Assistance from './Assistance';
 
 function PageClient({ setLanguage, language }) {
   return (
-    <div>
+    <div className="page-client">
       <Topbar setLanguage={setLanguage} language={language} />
       <main style={{ 
-        marginTop: '70px', // Match topbar height
-        minHeight: 'calc(100vh - 70px)', // Full viewport height minus topbar
+        marginTop: '80px', // Match topbar height
+        minHeight: 'calc(100vh - 80px)',
         width: '100%',
         boxSizing: 'border-box'
       }}>
@@ -26,7 +26,7 @@ function PageClient({ setLanguage, language }) {
           <Route path="payments" element={<Payments />} />
           <Route path="history" element={<History />} />
           <Route path="settings" element={<Settings />} />
-          <Route path="notifications" element={<Notifications />} />
+          <Route path="notifications" element={<NotificationsClient />} />
           <Route path="assistance" element={<Assistance />} />
           <Route path="*" element={<Navigate to="dashboard" replace />} />
         </Routes>

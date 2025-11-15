@@ -26,12 +26,16 @@ public class PaymentService {
     private final UserRepository userRepository;
     private final DeclarationRepository declarationRepository;
     private final PasswordEncoder passwordEncoder;
+    private final NotificationService notificationService;
 
-    public PaymentService(PaymentRepository paymentRepository, UserRepository userRepository, DeclarationRepository declarationRepository, PasswordEncoder passwordEncoder) {
+    public PaymentService(PaymentRepository paymentRepository, UserRepository userRepository, 
+                         DeclarationRepository declarationRepository, PasswordEncoder passwordEncoder,
+                         NotificationService notificationService) {
         this.paymentRepository = paymentRepository;
         this.userRepository = userRepository;
         this.declarationRepository = declarationRepository;
         this.passwordEncoder = passwordEncoder;
+        this.notificationService = notificationService;
     }
 
     @Transactional
@@ -68,6 +72,9 @@ public class PaymentService {
         if (user.getBalance() < payment.getPaymentAmount()) {
             logger.error("Insufficient balance for user {}: balance={}, required={}", 
                         user.getId(), user.getBalance(), payment.getPaymentAmount());
+            
+            // Notification de solde insuffisant
+            notificationService.notifyLowBalance(user);
             throw new IllegalArgumentException("Solde insuffisant pour effectuer ce paiement");
         }
 
@@ -90,6 +97,10 @@ public class PaymentService {
 
             Payment savedPayment = paymentRepository.save(payment);
             logger.info("Payment {} processed successfully", paymentId);
+            
+            // Notification de paiement confirmé
+            notificationService.notifyPaymentConfirmed(savedPayment);
+            
             return savedPayment;
             
         } catch (Exception e) {
@@ -115,11 +126,24 @@ public class PaymentService {
                 declaration.setUpdatedAt(LocalDateTime.now());
                 declarationRepository.save(declaration);
             }
-        } else if ("rejetee".equals(status) && "confirme".equals(oldStatus)) {
-            User user = payment.getUser();
-            user.setBalance(user.getBalance() + payment.getPaymentAmount());
-            userRepository.save(user);
-            logger.info("Refunded user {} with amount {}", user.getId(), payment.getPaymentAmount());
+            
+            // Notification de confirmation
+            notificationService.notifyPaymentConfirmed(payment);
+            
+        } else if ("rejetee".equals(status)) {
+            if ("confirme".equals(oldStatus)) {
+                User user = payment.getUser();
+                user.setBalance(user.getBalance() + payment.getPaymentAmount());
+                userRepository.save(user);
+                logger.info("Refunded user {} with amount {}", user.getId(), payment.getPaymentAmount());
+            }
+            
+            // Notification de rejet
+            notificationService.notifyPaymentRejected(payment, "Décision administrative");
+            
+        } else if ("en_attente".equals(status)) {
+            // Notification de mise en attente
+            notificationService.notifyPaymentPending(payment);
         }
 
         payment.setStatus(status);
@@ -183,6 +207,10 @@ public class PaymentService {
             user.setBalance(userNewBalance);
             User savedUser = userRepository.save(user);
             logger.info("Balance update completed successfully for user {} by agent {}", userId, agent);
+            
+            // Notification de mise à jour du solde
+            notificationService.notifyBalanceUpdated(savedUser, amount, action);
+            
             return savedUser;
         } catch (Exception e) {
             logger.error("Error updating balance for user {} by agent {}: {}", userId, agent, e.getMessage(), e);

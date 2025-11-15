@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { FiSearch, FiMessageCircle, FiBookOpen, FiHelpCircle, FiSend, FiPaperclip, FiEye, FiClock, FiCheck, FiX, FiFilter, FiDownload, FiPlay, FiFileText } from 'react-icons/fi';
 import './Assistance.css';
 
+
 const Assistance = () => {
   const [activeTab, setActiveTab] = useState('faq');
   const [searchTerm, setSearchTerm] = useState('');
@@ -15,6 +16,8 @@ const Assistance = () => {
     message: '',
     attachment: null
   });
+  const [playingVideo, setPlayingVideo] = useState(null);
+  const [videoError, setVideoError] = useState(null);
 
   const faqData = [
     {
@@ -55,14 +58,16 @@ const Assistance = () => {
       type: 'video',
       title: 'Première déclaration - Guide complet',
       duration: '5:32',
-      description: 'Apprenez à faire votre première déclaration fiscale étape par étape.'
+      description: 'Apprenez à faire votre première déclaration fiscale étape par étape.',
+      url: '/Tuto.mp4' // Assumes Tuto.mp4 is in the public directory
     },
     {
       id: 2,
       type: 'pdf',
       title: 'Guide utilisateur complet',
       size: '2.3 MB',
-      description: 'Documentation complète pour utiliser la plateforme de déclaration.'
+      description: 'Documentation complète pour utiliser la plateforme de déclaration.',
+      url: '/files/guide-utilisateur-complet.pdf'
     },
     {
       id: 3,
@@ -76,7 +81,8 @@ const Assistance = () => {
       type: 'pdf',
       title: 'Réglementation fiscale 2024',
       size: '1.8 MB',
-      description: 'Textes officiels et réglementation en vigueur.'
+      description: 'Textes officiels et réglementation en vigueur.',
+      url: '/files/reglementation-fiscale-2024.pdf'
     }
   ];
 
@@ -163,6 +169,17 @@ const Assistance = () => {
       default:
         return <FiFileText />;
     }
+  };
+
+  const handlePlayVideo = (tutorial) => {
+    setVideoError(null); // Reset error state
+    setPlayingVideo(tutorial.id === playingVideo ? null : tutorial.id);
+  };
+
+  const handleVideoError = (e, title) => {
+    console.error(`Video error for "${title}":`, e.target.error);
+    const errorMsg = `Impossible de charger la vidéo "${title}". Vérifiez que le fichier existe à l'emplacement "/Tuto.mp4" dans le dossier public et qu'il est au format MP4 ou WebM compatible avec votre navigateur. Code d'erreur: ${e.target.error?.code || 'inconnu'}`;
+    setVideoError(errorMsg);
   };
 
   return (
@@ -261,11 +278,44 @@ const Assistance = () => {
                       {tutorial.size && <span>📁 {tutorial.size}</span>}
                       {tutorial.steps && <span>📝 {tutorial.steps} étapes</span>}
                     </div>
+                    {tutorial.type === 'video' && playingVideo === tutorial.id && (
+                      <>
+                        <video
+                          controls
+                          style={{ width: '100%', marginTop: '15px', borderRadius: '8px' }}
+                          onError={(e) => handleVideoError(e, tutorial.title)}
+                        >
+                          <source src={tutorial.url} type="video/mp4" />
+                          <source src={tutorial.url.replace('.mp4', '.webm')} type="video/webm" />
+                          Votre navigateur ne supporte pas la lecture de vidéos.
+                        </video>
+                        {videoError && playingVideo === tutorial.id && (
+                          <div style={{ color: '#e74c3c', marginTop: '10px', fontSize: '0.9rem' }}>
+                            {videoError}
+                          </div>
+                        )}
+                      </>
+                    )}
                   </div>
                   <div className="tutorial-actions">
-                    {tutorial.type === 'video' && <button className="btn-primary"><FiPlay /> Regarder</button>}
-                    {tutorial.type === 'pdf' && <button className="btn-primary"><FiDownload /> Télécharger</button>}
-                    {tutorial.type === 'interactive' && <button className="btn-primary"><FiBookOpen /> Commencer</button>}
+                    {tutorial.type === 'video' && (
+                      <button
+                        className="btn-primary"
+                        onClick={() => handlePlayVideo(tutorial)}
+                      >
+                        <FiPlay /> {playingVideo === tutorial.id ? 'Fermer' : 'Regarder'}
+                      </button>
+                    )}
+                    {tutorial.type === 'pdf' && (
+                      <a href={tutorial.url} download className="btn-primary">
+                        <FiDownload /> Télécharger
+                      </a>
+                    )}
+                    {tutorial.type === 'interactive' && (
+                      <button className="btn-primary">
+                        <FiBookOpen /> Commencer
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}

@@ -8,7 +8,7 @@
 
 .auth-container {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  background: linear-gradient(135deg, #1E3A8A 0%, #3B82F6 100%);
+  background:  #415f8f;
   min-height: 100vh;
   display: flex;
   align-items: center;
@@ -45,7 +45,7 @@
 }
 
 .left-panel {
-  background: linear-gradient(135deg, #1E3A8A 0%, #3B82F6 100%);
+  background: #667eea;
   padding: 60px 40px;
   display: flex;
   flex-direction: column;

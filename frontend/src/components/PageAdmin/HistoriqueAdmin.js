@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { FaFileAlt, FaMoneyBillWave, FaBell, FaSearch, FaDownload, FaEye} from 'react-icons/fa';
+import React, { useState, useEffect } from 'react';
+import { FaFileAlt, FaMoneyBillWave, FaBell, FaSearch, FaDownload, FaEye, FaSync } from 'react-icons/fa';
 import './HistoriqueAdmin.css';
 
 const HistoriqueAdmin = () => {
@@ -8,160 +8,350 @@ const HistoriqueAdmin = () => {
   const [dateFilter, setDateFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
+  
+  // États pour les données
+  const [declarations, setDeclarations] = useState([]);
+  const [paiements, setPaiements] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+  
+  // États de chargement
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
-  // Données mockées pour les déclarations
-  const [declarations] = useState([
-    {
-      id: 'DECL001',
-      numeroDeclaration: 'TVA-2024-001',
-      contribuable: 'SARL TECH SOLUTIONS',
-      nif: '123456789',
-      typeImpot: 'TVA',
-      montant: 2500000,
-      statut: 'Validée',
-      dateSubmission: '2024-08-15 14:30:00'
-    },
-    {
-      id: 'DECL002',
-      numeroDeclaration: 'IRSA-2024-002',
-      contribuable: 'Jean RAKOTO',
-      nif: '987654321',
-      typeImpot: 'IRSA',
-      montant: 850000,
-      statut: 'En attente',
-      dateSubmission: '2024-08-14 09:15:00'
-    },
-    {
-      id: 'DECL003',
-      numeroDeclaration: 'IS-2024-003',
-      contribuable: 'SA COMMERCE PLUS',
-      nif: '456789123',
-      typeImpot: 'IS',
-      montant: 3200000,
-      statut: 'Rejetée',
-      dateSubmission: '2024-08-13 16:45:00'
+  // Configuration API
+  const API_BASE_URL = 'http://localhost:8080/api';
+  
+  const getAuthHeader = () => {
+    const token = localStorage.getItem('authToken') || 
+                  localStorage.getItem('adminToken') || 
+                  localStorage.getItem('token');
+    
+    console.log('🔑 HistoriqueAdmin - Getting auth token');
+    
+    if (!token) {
+      console.error('❌ No auth token found');
+      return {};
     }
-  ]);
+    
+    return { 
+      'Authorization': `Bearer ${token}`,
+      'Content-Type': 'application/json'
+    };
+  };
 
-  // Données mockées pour les paiements
-  const [paiements] = useState([
-    {
-      id: 'PAY001',
-      referencePaiement: 'TVA-PAY-001',
-      contribuable: 'SARL TECH SOLUTIONS',
-      nif: '123456789',
-      montant: 2500000,
-      typeImpot: 'TVA',
-      moyenPaiement: 'Mobile Money',
-      statut: 'Confirmé',
-      datePaiement: '2024-08-16 10:20:00'
-    },
-    {
-      id: 'PAY002',
-      referencePaiement: 'IRSA-PAY-002',
-      contribuable: 'Marie ANDRIANA',
-      nif: '789123456',
-      montant: 650000,
-      typeImpot: 'IRSA',
-      moyenPaiement: 'Banque',
-      statut: 'En attente',
-      datePaiement: '2024-08-15 15:30:00'
-    },
-    {
-      id: 'PAY003',
-      referencePaiement: 'IS-PAY-003',
-      contribuable: 'SARL INNOVATION',
-      nif: '321654987',
-      montant: 1800000,
-      typeImpot: 'IS',
-      moyenPaiement: 'Espèces',
-      statut: 'Échoué',
-      datePaiement: '2024-08-14 11:45:00'
-    }
-  ]);
+  // ==================== CHARGEMENT DES DONNÉES ====================
 
-  // Données mockées pour les notifications
-  const [notifications] = useState([
-    {
-      id: 'NOTIF001',
-      typeNotification: 'Email',
-      contribuable: 'Jean RAKOTO',
-      nif: '987654321',
-      contenu: 'Rappel: Déclaration IRSA en attente de validation',
-      dateEnvoi: '2024-08-17 08:00:00',
-      statut: 'Envoyé'
-    },
-    {
-      id: 'NOTIF002',
-      typeNotification: 'SMS',
-      contribuable: 'SARL TECH SOLUTIONS',
-      nif: '123456789',
-      contenu: 'Confirmation: Paiement TVA reçu',
-      dateEnvoi: '2024-08-16 10:25:00',
-      statut: 'Envoyé'
-    },
-    {
-      id: 'NOTIF003',
-      typeNotification: 'Push',
-      contribuable: 'Marie ANDRIANA',
-      nif: '789123456',
-      contenu: 'Alerte: Échéance paiement dans 3 jours',
-      dateEnvoi: '2024-08-15 09:00:00',
-      statut: 'En échec'
+  const fetchDeclarations = async () => {
+    console.log('📥 Fetching declarations...');
+    setLoading(true);
+    setError('');
+    
+    try {
+      const headers = getAuthHeader();
+      
+      if (!headers.Authorization) {
+        throw new Error('Token d\'authentification manquant');
+      }
+
+      const response = await fetch(
+        `${API_BASE_URL}/declarations/admin/list?status=all&typeImpot=all&periode=all&search=`,
+        {
+          method: 'GET',
+          headers: headers
+        }
+      );
+      
+      console.log('📥 Declarations response status:', response.status);
+      
+      if (response.ok) {
+        const data = await response.json();
+        console.log('✅ Declarations data:', data);
+        
+        const declarationsList = data.data || [];
+        setDeclarations(declarationsList);
+        console.log('📊 Total declarations:', declarationsList.length);
+      } else {
+        const errorText = await response.text();
+        console.error('❌ Failed to fetch declarations:', response.status, errorText);
+        throw new Error(`Erreur ${response.status}: ${errorText}`);
+      }
+    } catch (error) {
+      console.error('❌ Error fetching declarations:', error);
+      setError(`Erreur lors du chargement des déclarations: ${error.message}`);
+    } finally {
+      setLoading(false);
     }
-  ]);
+  };
+
+  const fetchPaiements = async () => {
+    console.log('📥 Fetching payments...');
+    setLoading(true);
+    setError('');
+    
+    try {
+      const headers = getAuthHeader();
+      
+      if (!headers.Authorization) {
+        throw new Error('Token d\'authentification manquant');
+      }
+
+      const response = await fetch(
+        `${API_BASE_URL}/admin/payments?status=all&search=`,
+        {
+          method: 'GET',
+          headers: headers
+        }
+      );
+      
+      console.log('📥 Payments response status:', response.status);
+      
+      if (response.ok) {
+        const data = await response.json();
+        console.log('✅ Payments data:', data);
+        
+        const paymentsList = data.data || [];
+        setPaiements(paymentsList);
+        console.log('📊 Total payments:', paymentsList.length);
+      } else {
+        const errorText = await response.text();
+        console.error('❌ Failed to fetch payments:', response.status, errorText);
+        throw new Error(`Erreur ${response.status}: ${errorText}`);
+      }
+    } catch (error) {
+      console.error('❌ Error fetching payments:', error);
+      setError(`Erreur lors du chargement des paiements: ${error.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchNotifications = async () => {
+    console.log('📥 Fetching notifications...');
+    setLoading(true);
+    setError('');
+    
+    try {
+      const headers = getAuthHeader();
+      
+      if (!headers.Authorization) {
+        throw new Error('Token d\'authentification manquant');
+      }
+
+      const response = await fetch(
+        `${API_BASE_URL}/notifications`,
+        {
+          method: 'GET',
+          headers: headers
+        }
+      );
+      
+      console.log('📥 Notifications response status:', response.status);
+      
+      if (response.ok) {
+        const data = await response.json();
+        console.log('✅ Notifications data:', data);
+        
+        const notificationsList = data.data || [];
+        setNotifications(notificationsList);
+        console.log('📊 Total notifications:', notificationsList.length);
+      } else {
+        const errorText = await response.text();
+        console.error('❌ Failed to fetch notifications:', response.status, errorText);
+        throw new Error(`Erreur ${response.status}: ${errorText}`);
+      }
+    } catch (error) {
+      console.error('❌ Error fetching notifications:', error);
+      setError(`Erreur lors du chargement des notifications: ${error.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // ==================== EFFECTS ====================
+
+  useEffect(() => {
+    console.log('🚀 HistoriqueAdmin mounted');
+    fetchDeclarations();
+  }, []);
+
+  useEffect(() => {
+    console.log('🔄 Active tab changed to:', activeTab);
+    
+    if (activeTab === 'declarations') {
+      fetchDeclarations();
+    } else if (activeTab === 'paiements') {
+      fetchPaiements();
+    } else if (activeTab === 'notifications') {
+      fetchNotifications();
+    }
+  }, [activeTab]);
+
+  // ==================== UTILITAIRES ====================
 
   const formatCurrency = (amount) => {
+    if (amount === null || amount === undefined) return 'N/A';
+    
     return new Intl.NumberFormat('fr-FR', {
-      style: 'currency',
-      currency: 'MGA',
-      minimumFractionDigits: 0
-    }).format(amount);
+      style: 'decimal',
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2
+    }).format(amount) + ' Ar';
   };
 
   const formatDateTime = (dateString) => {
-    return new Date(dateString).toLocaleString('fr-FR');
+    if (!dateString) return 'N/A';
+    
+    try {
+      return new Date(dateString).toLocaleString('fr-FR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    } catch (error) {
+      return dateString;
+    }
   };
 
   const getStatusBadge = (statut) => {
+    if (!statut) return <span className="status-badge badge-default">N/A</span>;
+    
     const statusClasses = {
-      'Validée': 'badge-success',
-      'En attente': 'badge-warning',
-      'Rejetée': 'badge-danger',
-      'Confirmé': 'badge-success',
-      'Échoué': 'badge-danger',
-      'Envoyé': 'badge-success',
-      'En échec': 'badge-danger'
+      'validee': 'badge-success',
+      'validée': 'badge-success',
+      'en_attente': 'badge-warning',
+      'en attente': 'badge-warning',
+      'rejetee': 'badge-danger',
+      'rejetée': 'badge-danger',
+      'confirme': 'badge-success',
+      'confirmé': 'badge-success',
+      'echec': 'badge-danger',
+      'échoué': 'badge-danger',
+      'payee': 'badge-success',
+      'payée': 'badge-success',
+      'brouillon': 'badge-secondary',
+      'en_revision': 'badge-info',
+      'en révision': 'badge-info'
     };
     
+    const statusLabels = {
+      'validee': 'Validée',
+      'en_attente': 'En attente',
+      'rejetee': 'Rejetée',
+      'confirme': 'Confirmé',
+      'echec': 'Échoué',
+      'payee': 'Payée',
+      'brouillon': 'Brouillon',
+      'en_revision': 'En révision'
+    };
+    
+    const statusKey = statut.toLowerCase().replace(/é/g, 'e');
+    const className = statusClasses[statusKey] || 'badge-default';
+    const label = statusLabels[statusKey] || statut;
+    
     return (
-      <span className={`status-badge ${statusClasses[statut] || 'badge-default'}`}>
-        {statut}
+      <span className={`status-badge ${className}`}>
+        {label}
       </span>
     );
   };
 
-  const filterData = (data, type) => {
-    return data.filter(item => {
-      const matchesSearch = searchTerm === '' || 
-        item.contribuable.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        item.nif.includes(searchTerm) ||
-        (type === 'declarations' && item.numeroDeclaration.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        (type === 'paiements' && item.referencePaiement.toLowerCase().includes(searchTerm.toLowerCase()));
-      
-      const matchesStatus = statusFilter === '' || item.statut === statusFilter;
-      
-      const matchesType = typeFilter === '' || 
-        (type === 'declarations' && item.typeImpot === typeFilter) ||
-        (type === 'paiements' && item.typeImpot === typeFilter) ||
-        (type === 'notifications' && item.typeNotification === typeFilter);
+  // ==================== FILTRAGE ====================
 
-      return matchesSearch && matchesStatus && matchesType;
+  const filterData = (data, type) => {
+    if (!Array.isArray(data)) return [];
+    
+    return data.filter(item => {
+      // Filtre de recherche
+      let matchesSearch = searchTerm === '';
+      
+      if (searchTerm !== '') {
+        const search = searchTerm.toLowerCase();
+        
+        if (type === 'declarations') {
+          matchesSearch = 
+            (item.contribuable && item.contribuable.toLowerCase().includes(search)) ||
+            (item.nif && item.nif.includes(search)) ||
+            (item.id && item.id.toString().includes(search)) ||
+            (item.typeImpot && item.typeImpot.toLowerCase().includes(search));
+        } else if (type === 'paiements') {
+          matchesSearch = 
+            (item.contribuable && item.contribuable.toLowerCase().includes(search)) ||
+            (item.nif && item.nif.includes(search)) ||
+            (item.id && item.id.toString().includes(search)) ||
+            (item.reference && item.reference.toLowerCase().includes(search));
+        } else if (type === 'notifications') {
+          matchesSearch = 
+            (item.titre && item.titre.toLowerCase().includes(search)) ||
+            (item.message && item.message.toLowerCase().includes(search)) ||
+            (item.category && item.category.toLowerCase().includes(search));
+        }
+      }
+      
+      // Filtre de statut
+      const matchesStatus = statusFilter === '' || 
+        (item.status && item.status.toLowerCase() === statusFilter.toLowerCase()) ||
+        (item.statut && item.statut.toLowerCase() === statusFilter.toLowerCase());
+      
+      // Filtre de type
+      let matchesType = typeFilter === '';
+      
+      if (typeFilter !== '') {
+        if (type === 'declarations' || type === 'paiements') {
+          matchesType = item.typeImpot === typeFilter;
+        } else if (type === 'notifications') {
+          matchesType = item.type === typeFilter || item.category === typeFilter;
+        }
+      }
+      
+      // Filtre de date
+      let matchesDate = dateFilter === '';
+      
+      if (dateFilter !== '') {
+        const itemDate = new Date(
+          item.dateSoumission || 
+          item.dateCreation || 
+          item.createdAt || 
+          item.date
+        );
+        
+        const filterDate = new Date(dateFilter);
+        
+        matchesDate = 
+          itemDate.getDate() === filterDate.getDate() &&
+          itemDate.getMonth() === filterDate.getMonth() &&
+          itemDate.getFullYear() === filterDate.getFullYear();
+      }
+
+      return matchesSearch && matchesStatus && matchesType && matchesDate;
     });
   };
 
+  // ==================== RENDUS ====================
+
   const renderDeclarations = () => {
     const filteredDeclarations = filterData(declarations, 'declarations');
+    
+    if (loading) {
+      return (
+        <div className="loading-state">
+          <FaSync className="spin" />
+          <p>Chargement des déclarations...</p>
+        </div>
+      );
+    }
+    
+    if (error) {
+      return (
+        <div className="error-state">
+          <p>{error}</p>
+          <button onClick={fetchDeclarations} className="btn-retry">
+            <FaSync /> Réessayer
+          </button>
+        </div>
+      );
+    }
     
     return (
       <div className="table-container">
@@ -181,21 +371,29 @@ const HistoriqueAdmin = () => {
           <tbody>
             {filteredDeclarations.map(decl => (
               <tr key={decl.id}>
-                <td className="font-mono">{decl.numeroDeclaration}</td>
-                <td className="font-semibold">{decl.contribuable}</td>
-                <td className="font-mono">{decl.nif}</td>
+                <td className="font-mono">DECL-{decl.id}</td>
+                <td className="font-semibold">{decl.contribuable || 'N/A'}</td>
+                <td className="font-mono">{decl.nif || 'N/A'}</td>
                 <td>
-                  <span className="type-badge">{decl.typeImpot}</span>
+                  <span className="type-badge">{decl.typeImpot || 'N/A'}</span>
                 </td>
                 <td className="text-right font-semibold">{formatCurrency(decl.montant)}</td>
-                <td>{getStatusBadge(decl.statut)}</td>
-                <td>{formatDateTime(decl.dateSubmission)}</td>
+                <td>{getStatusBadge(decl.status)}</td>
+                <td>{formatDateTime(decl.dateSoumission)}</td>
                 <td>
                   <div className="action-buttons">
-                    <button className="btn-action btn-view" title="Voir les détails">
+                    <button 
+                      className="btn-action btn-view" 
+                      title="Voir les détails"
+                      onClick={() => console.log('View declaration:', decl.id)}
+                    >
                       <FaEye />
                     </button>
-                    <button className="btn-action btn-download" title="Télécharger">
+                    <button 
+                      className="btn-action btn-download" 
+                      title="Télécharger"
+                      onClick={() => console.log('Download declaration:', decl.id)}
+                    >
                       <FaDownload />
                     </button>
                   </div>
@@ -204,12 +402,41 @@ const HistoriqueAdmin = () => {
             ))}
           </tbody>
         </table>
+        {filteredDeclarations.length === 0 && (
+          <div className="empty-state">
+            <FaFileAlt />
+            <p>Aucune déclaration trouvée</p>
+            {declarations.length > 0 && (
+              <small>Essayez de modifier vos filtres</small>
+            )}
+          </div>
+        )}
       </div>
     );
   };
 
   const renderPaiements = () => {
     const filteredPaiements = filterData(paiements, 'paiements');
+    
+    if (loading) {
+      return (
+        <div className="loading-state">
+          <FaSync className="spin" />
+          <p>Chargement des paiements...</p>
+        </div>
+      );
+    }
+    
+    if (error) {
+      return (
+        <div className="error-state">
+          <p>{error}</p>
+          <button onClick={fetchPaiements} className="btn-retry">
+            <FaSync /> Réessayer
+          </button>
+        </div>
+      );
+    }
     
     return (
       <div className="table-container">
@@ -221,7 +448,6 @@ const HistoriqueAdmin = () => {
               <th>NIF</th>
               <th>Montant</th>
               <th>Type d'Impôt</th>
-              <th>Moyen de Paiement</th>
               <th>Statut</th>
               <th>Date de Paiement</th>
               <th>Actions</th>
@@ -230,24 +456,29 @@ const HistoriqueAdmin = () => {
           <tbody>
             {filteredPaiements.map(payment => (
               <tr key={payment.id}>
-                <td className="font-mono">{payment.referencePaiement}</td>
-                <td className="font-semibold">{payment.contribuable}</td>
-                <td className="font-mono">{payment.nif}</td>
-                <td className="text-right font-semibold">{formatCurrency(payment.montant)}</td>
+                <td className="font-mono">{payment.reference || payment.id}</td>
+                <td className="font-semibold">{payment.contribuable || 'N/A'}</td>
+                <td className="font-mono">{payment.nif || 'N/A'}</td>
+                <td className="text-right font-semibold">{formatCurrency(payment.paymentAmount)}</td>
                 <td>
-                  <span className="type-badge">{payment.typeImpot}</span>
+                  <span className="type-badge">{payment.typeImpot || 'N/A'}</span>
                 </td>
-                <td>
-                  <span className="payment-method">{payment.moyenPaiement}</span>
-                </td>
-                <td>{getStatusBadge(payment.statut)}</td>
-                <td>{formatDateTime(payment.datePaiement)}</td>
+                <td>{getStatusBadge(payment.status)}</td>
+                <td>{formatDateTime(payment.dateCreation || payment.dateValidation)}</td>
                 <td>
                   <div className="action-buttons">
-                    <button className="btn-action btn-view" title="Voir les détails">
+                    <button 
+                      className="btn-action btn-view" 
+                      title="Voir les détails"
+                      onClick={() => console.log('View payment:', payment.id)}
+                    >
                       <FaEye />
                     </button>
-                    <button className="btn-action btn-download" title="Exporter">
+                    <button 
+                      className="btn-action btn-download" 
+                      title="Exporter"
+                      onClick={() => window.open(`${API_BASE_URL}/payments/${payment.id}/invoice`, '_blank')}
+                    >
                       <FaDownload />
                     </button>
                   </div>
@@ -256,6 +487,15 @@ const HistoriqueAdmin = () => {
             ))}
           </tbody>
         </table>
+        {filteredPaiements.length === 0 && (
+          <div className="empty-state">
+            <FaMoneyBillWave />
+            <p>Aucun paiement trouvé</p>
+            {paiements.length > 0 && (
+              <small>Essayez de modifier vos filtres</small>
+            )}
+          </div>
+        )}
       </div>
     );
   };
@@ -263,15 +503,35 @@ const HistoriqueAdmin = () => {
   const renderNotifications = () => {
     const filteredNotifications = filterData(notifications, 'notifications');
     
+    if (loading) {
+      return (
+        <div className="loading-state">
+          <FaSync className="spin" />
+          <p>Chargement des notifications...</p>
+        </div>
+      );
+    }
+    
+    if (error) {
+      return (
+        <div className="error-state">
+          <p>{error}</p>
+          <button onClick={fetchNotifications} className="btn-retry">
+            <FaSync /> Réessayer
+          </button>
+        </div>
+      );
+    }
+    
     return (
       <div className="table-container">
         <table className="data-table">
           <thead>
             <tr>
               <th>Type</th>
-              <th>Contribuable</th>
-              <th>NIF</th>
-              <th>Contenu</th>
+              <th>Titre</th>
+              <th>Message</th>
+              <th>Catégorie</th>
               <th>Date d'Envoi</th>
               <th>Statut</th>
               <th>Actions</th>
@@ -281,16 +541,32 @@ const HistoriqueAdmin = () => {
             {filteredNotifications.map(notif => (
               <tr key={notif.id}>
                 <td>
-                  <span className="notification-type">{notif.typeNotification}</span>
+                  <span className="notification-type">{notif.type || 'info'}</span>
                 </td>
-                <td className="font-semibold">{notif.contribuable}</td>
-                <td className="font-mono">{notif.nif}</td>
-                <td className="content-cell">{notif.contenu}</td>
-                <td>{formatDateTime(notif.dateEnvoi)}</td>
-                <td>{getStatusBadge(notif.statut)}</td>
+                <td className="font-semibold">{notif.titre || 'N/A'}</td>
+                <td className="content-cell">
+                  {notif.message && notif.message.length > 60 
+                    ? `${notif.message.substring(0, 60)}...` 
+                    : notif.message || 'N/A'}
+                </td>
+                <td>
+                  <span className="category-badge">{notif.category || 'system'}</span>
+                </td>
+                <td>{formatDateTime(notif.createdAt)}</td>
+                <td>
+                  {notif.read || notif.isRead ? (
+                    <span className="status-badge badge-secondary">Lue</span>
+                  ) : (
+                    <span className="status-badge badge-info">Non lue</span>
+                  )}
+                </td>
                 <td>
                   <div className="action-buttons">
-                    <button className="btn-action btn-view" title="Voir les détails">
+                    <button 
+                      className="btn-action btn-view" 
+                      title="Voir les détails"
+                      onClick={() => console.log('View notification:', notif.id)}
+                    >
                       <FaEye />
                     </button>
                   </div>
@@ -299,6 +575,15 @@ const HistoriqueAdmin = () => {
             ))}
           </tbody>
         </table>
+        {filteredNotifications.length === 0 && (
+          <div className="empty-state">
+            <FaBell />
+            <p>Aucune notification trouvée</p>
+            {notifications.length > 0 && (
+              <small>Essayez de modifier vos filtres</small>
+            )}
+          </div>
+        )}
       </div>
     );
   };
@@ -306,140 +591,234 @@ const HistoriqueAdmin = () => {
   const getFilterOptions = () => {
     if (activeTab === 'declarations') {
       return {
-        statusOptions: ['Validée', 'En attente', 'Rejetée'],
-        typeOptions: ['TVA', 'IRSA', 'IS', 'IR']
+        statusOptions: ['validee', 'en_attente', 'rejetee', 'brouillon', 'en_revision', 'payee'],
+        typeOptions: ['TVA', 'IRSA', 'IS', 'IR', 'IRCM']
       };
     } else if (activeTab === 'paiements') {
       return {
-        statusOptions: ['Confirmé', 'En attente', 'Échoué'],
-        typeOptions: ['TVA', 'IRSA', 'IS', 'IR']
+        statusOptions: ['confirme', 'en_attente', 'echec', 'rejetee'],
+        typeOptions: ['TVA', 'IRSA', 'IS', 'IR', 'IRCM']
       };
     } else {
       return {
-        statusOptions: ['Envoyé', 'En échec'],
-        typeOptions: ['Email', 'SMS', 'Push']
+        statusOptions: ['read', 'unread'],
+        typeOptions: ['success', 'info', 'warning', 'error']
       };
+    }
+  };
+
+  const handleExport = async () => {
+    console.log(`📤 Exporting ${activeTab}...`);
+    
+    try {
+      const headers = getAuthHeader();
+      
+      if (!headers.Authorization) {
+        alert('Erreur d\'authentification');
+        return;
+      }
+
+      if (activeTab === 'declarations') {
+        const response = await fetch(
+          `${API_BASE_URL}/declarations/admin/export?format=pdf&status=${statusFilter || 'all'}&typeImpot=${typeFilter || 'all'}&periode=all&search=${searchTerm}`,
+          {
+            method: 'GET',
+            headers: headers
+          }
+        );
+        
+        if (response.ok) {
+          console.log('✅ Export initiated');
+          alert('Export des déclarations en cours...');
+        } else {
+          throw new Error('Erreur lors de l\'export');
+        }
+      } else {
+        alert(`Export des ${activeTab} en cours...`);
+      }
+    } catch (error) {
+      console.error('❌ Export error:', error);
+      alert(`Erreur lors de l'export: ${error.message}`);
+    }
+  };
+
+  const handleRefresh = () => {
+    console.log('🔄 Refreshing data...');
+    
+    if (activeTab === 'declarations') {
+      fetchDeclarations();
+    } else if (activeTab === 'paiements') {
+      fetchPaiements();
+    } else if (activeTab === 'notifications') {
+      fetchNotifications();
     }
   };
 
   return (
     <div className="historique-admin">
       <div className="page-header">
-        <h1 className="page-title">
-          📜 Historique - Vue Administrateur
-        </h1>
+        <h1 className="page-title">Historique Administratif</h1>
         <p className="page-description">
-          Gestion et suivi des déclarations, paiements et notifications
+          Consultez et gérez l'historique complet des déclarations, paiements et notifications
         </p>
       </div>
 
-      {/* Onglets de navigation */}
       <div className="tabs-container">
-        <button 
+        <button
           className={`tab-button ${activeTab === 'declarations' ? 'active' : ''}`}
           onClick={() => setActiveTab('declarations')}
         >
           <FaFileAlt />
-          <span>Déclarations</span>
+          <span>Déclarations ({declarations.length})</span>
         </button>
-        <button 
+        <button
           className={`tab-button ${activeTab === 'paiements' ? 'active' : ''}`}
           onClick={() => setActiveTab('paiements')}
         >
           <FaMoneyBillWave />
-          <span>Paiements</span>
+          <span>Paiements ({paiements.length})</span>
         </button>
-        <button 
+        <button
           className={`tab-button ${activeTab === 'notifications' ? 'active' : ''}`}
           onClick={() => setActiveTab('notifications')}
         >
           <FaBell />
-          <span>Notifications</span>
+          <span>Notifications ({notifications.length})</span>
         </button>
       </div>
 
-      {/* Filtres et recherche */}
       <div className="filters-container">
         <div className="search-box">
           <FaSearch className="search-icon" />
           <input
             type="text"
-            placeholder="Rechercher..."
+            className="search-input"
+            placeholder={`Rechercher...`}
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="search-input"
           />
         </div>
 
         <div className="filter-group">
-          <select
+          <select 
+            className="filter-select"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="filter-select"
           >
             <option value="">Tous les statuts</option>
-            {getFilterOptions().statusOptions.map(option => (
-              <option key={option} value={option}>{option}</option>
+            {getFilterOptions().statusOptions.map(status => (
+              <option key={status} value={status}>
+                {status.charAt(0).toUpperCase() + status.slice(1).replace('_', ' ')}
+              </option>
             ))}
           </select>
 
-          <select
+          <select 
+            className="filter-select"
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
-            className="filter-select"
           >
             <option value="">Tous les types</option>
-            {getFilterOptions().typeOptions.map(option => (
-              <option key={option} value={option}>{option}</option>
+            {getFilterOptions().typeOptions.map(type => (
+              <option key={type} value={type}>{type}</option>
             ))}
           </select>
 
           <input
             type="date"
+            className="filter-date"
             value={dateFilter}
             onChange={(e) => setDateFilter(e.target.value)}
-            className="filter-date"
           />
 
-          <button className="btn-export">
+          <button className="btn-export" onClick={handleRefresh} title="Actualiser">
+            <FaSync className={loading ? 'spin' : ''} />
+          </button>
+
+          <button className="btn-export" onClick={handleExport}>
             <FaDownload />
-            Exporter
+            <span>Exporter</span>
           </button>
         </div>
       </div>
 
-      {/* Contenu des onglets */}
       <div className="tab-content">
-        {activeTab === 'declarations' && (
-          <div className="declarations-section">
-            <div className="section-header">
-              <h2>📂 Historique des Déclarations</h2>
-              <p>Suivi de toutes les déclarations soumises par les contribuables</p>
-            </div>
-            {renderDeclarations()}
-          </div>
-        )}
+        <div className="section-header">
+          <h2>
+            {activeTab === 'declarations' && '📂 Historique des Déclarations'}
+            {activeTab === 'paiements' && '💵 Historique des Paiements'}
+            {activeTab === 'notifications' && '🔔 Historique des Notifications'}
+          </h2>
+          <p>
+            {activeTab === 'declarations' && 'Consultez l\'historique complet des déclarations fiscales'}
+            {activeTab === 'paiements' && 'Suivez tous les paiements effectués par les contribuables'}
+            {activeTab === 'notifications' && 'Visualisez l\'historique des notifications envoyées'}
+          </p>
+        </div>
 
-        {activeTab === 'paiements' && (
-          <div className="paiements-section">
-            <div className="section-header">
-              <h2>💵 Historique des Paiements</h2>
-              <p>Suivi de tous les paiements effectués ou en attente</p>
-            </div>
-            {renderPaiements()}
-          </div>
-        )}
-
-        {activeTab === 'notifications' && (
-          <div className="notifications-section">
-            <div className="section-header">
-              <h2>🔔 Historique des Notifications</h2>
-              <p>Suivi de tous les messages envoyés aux contribuables</p>
-            </div>
-            {renderNotifications()}
-          </div>
-        )}
+        {activeTab === 'declarations' && renderDeclarations()}
+        {activeTab === 'paiements' && renderPaiements()}
+        {activeTab === 'notifications' && renderNotifications()}
       </div>
+
+      <style jsx>{`
+        .spin {
+          animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+        
+        .loading-state,
+        .error-state {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          padding: 60px 20px;
+          color: #64748b;
+        }
+        
+        .loading-state svg {
+          font-size: 48px;
+          color: #6366f1;
+          margin-bottom: 16px;
+        }
+        
+        .error-state {
+          color: #ef4444;
+        }
+        
+        .btn-retry {
+          margin-top: 16px;
+          padding: 10px 20px;
+          background: #6366f1;
+          color: white;
+          border: none;
+          border-radius: 8px;
+          cursor: pointer;
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          font-weight: 600;
+        }
+        
+        .btn-retry:hover {
+          background: #4f46e5;
+        }
+        
+        .category-badge {
+          padding: 4px 12px;
+          background: #e0e7ff;
+          color: #4338ca;
+          border-radius: 12px;
+          font-size: 12px;
+          font-weight: 600;
+          text-transform: capitalize;
+        }
+      `}</style>
     </div>
   );
 };

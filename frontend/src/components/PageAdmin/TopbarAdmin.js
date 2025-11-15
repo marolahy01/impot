@@ -6,9 +6,6 @@ import {
   FaEnvelope, 
   FaUser, 
   FaSignOutAlt,
-  FaChevronDown,
-  FaMoon,
-  FaSun,
   FaTimes
 } from 'react-icons/fa';
 import './TopbarAdmin.css';
@@ -17,54 +14,134 @@ const TopbarAdmin = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
-  const [isDarkMode, setIsDarkMode] = useState(false);
   const [searchResults, setSearchResults] = useState([]);
   const [isSearchActive, setIsSearchActive] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [isLoadingNotifications, setIsLoadingNotifications] = useState(false);
   
   const navigate = useNavigate();
   const profileMenuRef = useRef(null);
   const notificationRef = useRef(null);
   const searchRef = useRef(null);
 
-  const [notifications] = useState([
-    {
-      id: 1,
-      message: '50 nouvelles déclarations en attente',
-      time: 'Il y a 5 min',
-      type: 'warning',
-      unread: true
-    },
-    {
-      id: 2,
-      message: 'Paiement de 5M Ar validé',
-      time: 'Il y a 15 min',
-      type: 'success',
-      unread: true
-    },
-    {
-      id: 3,
-      message: 'Contribuable Rakoto demande assistance',
-      time: 'Il y a 1h',
-      type: 'info',
-      unread: false
-    },
-    {
-      id: 4,
-      message: '10 rappels SMS envoyés',
-      time: 'Il y a 2h',
-      type: 'info',
-      unread: false
+  const API_BASE_URL = 'http://localhost:8080/api';
+  
+  const getAuthHeader = () => {
+    // Essayer plusieurs clés de stockage
+    const token = localStorage.getItem('adminToken') || 
+                  localStorage.getItem('authToken') || 
+                  localStorage.getItem('token');
+    
+    console.log('🔑 TopbarAdmin - Getting auth token from storage');
+    console.log('   - adminToken:', localStorage.getItem('adminToken') ? 'Found' : 'Not found');
+    console.log('   - authToken:', localStorage.getItem('authToken') ? 'Found' : 'Not found');
+    console.log('   - token:', localStorage.getItem('token') ? 'Found' : 'Not found');
+    
+    if (!token) {
+      console.error('❌ TopbarAdmin - No auth token found in any storage key');
+      return {};
     }
-  ]);
+    
+    console.log('✅ TopbarAdmin - Using token:', token.substring(0, 20) + '...');
+    return { 
+      'Authorization': `Bearer ${token}`,
+      'Content-Type': 'application/json'
+    };
+  };
 
-  const [adminProfile] = useState({
-    name: 'Jean Rakoto',
-    role: 'Super Admin',
-    avatar: null,
-    initials: 'JR'
-  });
+  const fetchNotifications = async () => {
+    setIsLoadingNotifications(true);
+    try {
+      console.log('🔔 TopbarAdmin - Fetching notifications...');
+      
+      const headers = getAuthHeader();
+      if (!headers.Authorization) {
+        console.warn('⚠️ TopbarAdmin - No authorization header, skipping fetch');
+        setNotifications([]);
+        setUnreadCount(0);
+        return;
+      }
 
-  const unreadCount = notifications.filter(n => n.unread).length;
+      const response = await fetch(`${API_BASE_URL}/notifications/recent/5`, {
+        method: 'GET',
+        headers: headers
+      });
+      
+      console.log('📥 TopbarAdmin - Response status:', response.status);
+      
+      if (response.ok) {
+        const data = await response.json();
+        console.log('✅ TopbarAdmin - Notifications data:', data);
+        
+        const notifList = data.data || [];
+        setNotifications(notifList);
+        
+        const unread = notifList.filter(n => !n.read && !n.isRead).length;
+        setUnreadCount(unread);
+        console.log('📊 TopbarAdmin - Unread count:', unread);
+      } else {
+        console.error('❌ TopbarAdmin - Failed to fetch:', response.status);
+        const errorText = await response.text();
+        console.error('   Error details:', errorText);
+      }
+    } catch (error) {
+      console.error('❌ TopbarAdmin - Error fetching notifications:', error);
+    } finally {
+      setIsLoadingNotifications(false);
+    }
+  };
+
+  const fetchUnreadCount = async () => {
+    try {
+      const headers = getAuthHeader();
+      if (!headers.Authorization) {
+        setUnreadCount(0);
+        return;
+      }
+
+      const response = await fetch(`${API_BASE_URL}/notifications/unread/count`, {
+        method: 'GET',
+        headers: headers
+      });
+      
+      if (response.ok) {
+        const data = await response.json();
+        const count = typeof data.data === 'number' ? data.data : 0;
+        setUnreadCount(count);
+        console.log('📊 TopbarAdmin - Unread count updated:', count);
+      }
+    } catch (error) {
+      console.error('❌ TopbarAdmin - Error fetching unread count:', error);
+    }
+  };
+
+  useEffect(() => {
+    console.log('🚀 TopbarAdmin mounted');
+    
+    // Vérifier si on a un token avant de charger
+    const token = localStorage.getItem('adminToken') || 
+                  localStorage.getItem('authToken') || 
+                  localStorage.getItem('token');
+    
+    if (token) {
+      console.log('✅ Token found, loading notifications');
+      fetchNotifications();
+      fetchUnreadCount();
+      
+      const interval = setInterval(() => {
+        console.log('🔄 TopbarAdmin - Auto-refresh');
+        fetchUnreadCount();
+      }, 30000);
+
+      return () => {
+        console.log('🛑 TopbarAdmin unmounting');
+        clearInterval(interval);
+      };
+    } else {
+      console.warn('⚠️ TopbarAdmin - No token found, skipping initial load');
+    }
+  }, []);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -116,18 +193,21 @@ const TopbarAdmin = () => {
   };
 
   const toggleNotifications = () => {
+    console.log('🔔 TopbarAdmin - Notification bell clicked');
     setIsNotificationOpen(!isNotificationOpen);
     setIsProfileMenuOpen(false);
-  };
-
-  const toggleTheme = () => {
-    setIsDarkMode(!isDarkMode);
-    document.body.classList.toggle('dark-mode');
+    
+    if (!isNotificationOpen) {
+      fetchNotifications();
+    }
   };
 
   const handleLogout = () => {
+    console.log('👋 TopbarAdmin - Admin logging out');
     localStorage.removeItem('adminToken');
+    localStorage.removeItem('authToken');
     localStorage.removeItem('adminUser');
+    localStorage.removeItem('token');
     navigate('/login');
   };
 
@@ -138,14 +218,46 @@ const TopbarAdmin = () => {
     console.log('Navigating to:', item);
   };
 
+  const getRelativeTime = (dateString) => {
+    if (!dateString) return 'Il y a un moment';
+    
+    try {
+      const date = new Date(dateString);
+      const now = new Date();
+      const diff = now - date;
+      const minutes = Math.floor(diff / 60000);
+      const hours = Math.floor(diff / 3600000);
+      
+      if (minutes < 1) return 'À l\'instant';
+      if (minutes < 60) return `Il y a ${minutes} min`;
+      if (hours < 24) return `Il y a ${hours}h`;
+      return `Il y a ${Math.floor(hours / 24)}j`;
+    } catch (error) {
+      return 'Date invalide';
+    }
+  };
+
+  const getNotificationType = (notification) => {
+    if (!notification) return 'info';
+    
+    if (notification.type === 'success') return 'success';
+    if (notification.type === 'warning') return 'warning';
+    if (notification.type === 'error') return 'error';
+    
+    if (notification.category === 'payment') return 'success';
+    if (notification.category === 'declaration') return 'warning';
+    
+    return 'info';
+  };
+
   return (
     <div className="topbar-admin">
-      <div className="topbar-left">
+      <div className="topbar-container">
         <Link to="/admin/dashboard" className="logo-section">
           <div className="logo-icon">⚖️</div>
           <div className="logo-text">
             <h2>e-Déclaration</h2>
-            <span></span>
+            <span>Administration</span>
           </div>
         </Link>
       </div>
@@ -188,10 +300,6 @@ const TopbarAdmin = () => {
 
       <div className="topbar-right">
         <div className="action-buttons">
-          <button className="theme-toggle" onClick={toggleTheme}>
-            {isDarkMode ? <FaSun /> : <FaMoon />}
-          </button>
-
           <div className="notification-container" ref={notificationRef}>
             <button 
               className="notification-btn"
@@ -201,65 +309,87 @@ const TopbarAdmin = () => {
               {unreadCount > 0 && (
                 <span className="notification-badge">{unreadCount}</span>
               )}
+              {isLoadingNotifications && (
+                <span className="loading-spinner-small"></span>
+              )}
             </button>
 
             {isNotificationOpen && (
               <div className="notification-dropdown">
                 <div className="notification-header">
                   <h4>Notifications</h4>
-                  <span className="notification-count">{unreadCount} non lues</span>
+                  <span className="notification-count">
+                    {unreadCount} non lue{unreadCount > 1 ? 's' : ''}
+                  </span>
                 </div>
                 <div className="notification-list">
-                  {notifications.map((notification) => (
-                    <div 
-                      key={notification.id} 
-                      className={`notification-item ${notification.unread ? 'unread' : ''} ${notification.type}`}
-                    >
-                      <div className="notification-content">
-                        <p>{notification.message}</p>
-                        <span className="notification-time">{notification.time}</span>
-                      </div>
-                      {notification.unread && <div className="unread-dot"></div>}
+                  {notifications.length === 0 ? (
+                    <div className="notification-empty">
+                      <FaBell size={32} style={{color: '#e2e8f0', marginBottom: '8px'}} />
+                      <p>Aucune notification</p>
                     </div>
-                  ))}
+                  ) : (
+                    notifications.map((notification) => (
+                      <div 
+                        key={notification.id} 
+                        className={`notification-item ${
+                          notification.read || notification.isRead ? '' : 'unread'
+                        } ${getNotificationType(notification)}`}
+                      >
+                        <div className="notification-content">
+                          <p className="notification-title">{notification.titre}</p>
+                          <p className="notification-message">
+                            {notification.message && notification.message.length > 60 
+                              ? `${notification.message.substring(0, 60)}...` 
+                              : notification.message}
+                          </p>
+                          <span className="notification-time">
+                            {getRelativeTime(notification.createdAt)}
+                          </span>
+                        </div>
+                        {!(notification.read || notification.isRead) && (
+                          <div className="unread-dot"></div>
+                        )}
+                      </div>
+                    ))
+                  )}
                 </div>
                 <div className="notification-footer">
-                  <Link to="/admin/notifications">Voir toutes les notifications</Link>
+                  <Link 
+                    to="/admin/notifications" 
+                    onClick={() => setIsNotificationOpen(false)}
+                  >
+                    Voir toutes les notifications
+                  </Link>
                 </div>
               </div>
             )}
           </div>
 
-          <button className="message-btn">
+          <button className="message-btn" title="Messages">
             <FaEnvelope />
           </button>
-
-      
         </div>
 
         <div className="profile-section" ref={profileMenuRef}>
-          <div className="profile-info" onClick={toggleProfileMenu}>
-            <div className="profile-avatar">
-              {adminProfile.avatar ? (
-                <img src={adminProfile.avatar} alt={adminProfile.name} />
-              ) : (
-                <span className="avatar-initials">{adminProfile.initials}</span>
-              )}
-            </div>
-            <div className="profile-details">
-              <span className="profile-name">{adminProfile.name}</span>
-              <span className="profile-role">{adminProfile.role}</span>
-            </div>
-            <FaChevronDown className={`chevron-icon ${isProfileMenuOpen ? 'rotated' : ''}`} />
-          </div>
+          <button 
+            className="profile-btn" 
+            onClick={toggleProfileMenu}
+            title="Mon profil"
+          >
+            <FaUser />
+          </button>
 
           {isProfileMenuOpen && (
             <div className="profile-dropdown">
-              <Link to="/admin/profile" className="dropdown-item">
+              <Link 
+                to="/admin/profile" 
+                className="dropdown-item"
+                onClick={() => setIsProfileMenuOpen(false)}
+              >
                 <FaUser className="dropdown-icon" />
                 <span>Mon profil</span>
               </Link>
-      
               <hr className="dropdown-divider" />
               <button className="dropdown-item logout" onClick={handleLogout}>
                 <FaSignOutAlt className="dropdown-icon" />

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { 
   FaHistory, 
   FaFileAlt, 
@@ -16,7 +16,8 @@ import {
   FaChevronRight,
   FaSortAmountDown,
   FaSortAmountUp,
-  FaFileDownload
+  FaFileDownload,
+  FaSpinner
 } from 'react-icons/fa';
 import { motion, AnimatePresence } from 'framer-motion';
 import axios from 'axios';
@@ -25,7 +26,6 @@ import './History.css';
 function History() {
   // États des données
   const [allTransactions, setAllTransactions] = useState([]);
-  const [filteredTransactions, setFilteredTransactions] = useState([]);
   const [declarations, setDeclarations] = useState([]);
   const [payments, setPayments] = useState([]);
   const [userData, setUserData] = useState({ id: null, balance: 0 });
@@ -33,7 +33,7 @@ function History() {
   // États de l'interface
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [selectedTab, setSelectedTab] = useState('all'); // all, declarations, payments
+  const [selectedTab, setSelectedTab] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('all');
   const [selectedType, setSelectedType] = useState('all');
@@ -48,39 +48,24 @@ function History() {
   // États des modales
   const [selectedTransaction, setSelectedTransaction] = useState(null);
   const [showFilters, setShowFilters] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
 
-  // Récupération des données au chargement
-  useEffect(() => {
-    initializeHistory();
+  // Configuration de base
+  const baseUrl = process.env.REACT_APP_API_URL || 'http://localhost:8080';
+
+  // Méthode de paiement selon le type d'impôt
+  const getPaymentMethod = useCallback((typeImpot) => {
+    const methods = {
+      'TVA': 'Mobile Money',
+      'IRSA': 'Virement bancaire',
+      'IS': 'Espèces',
+      'IR': 'Virement'
+    };
+    return methods[typeImpot] || 'Système intégré';
   }, []);
 
-  // Application des filtres
-  useEffect(() => {
-    applyFilters();
-  }, [allTransactions, selectedTab, searchTerm, selectedStatus, selectedType, dateRange, sortBy, sortOrder]);
-
-  // Réinitialisation de la page lors du changement de filtres
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [filteredTransactions]);
-
-  const initializeHistory = async () => {
-    setIsLoading(true);
-    try {
-      await Promise.all([
-        fetchUserData(),
-        fetchDeclarations(),
-        fetchPayments()
-      ]);
-    } catch (err) {
-      console.error('Erreur lors du chargement de l\'historique:', err);
-      setError('Erreur lors du chargement des données');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const fetchUserData = async () => {
+  // Récupération des données utilisateur
+  const fetchUserData = useCallback(async () => {
     const token = localStorage.getItem('token');
     const storedUserData = localStorage.getItem('user_data');
 
@@ -97,7 +82,6 @@ function History() {
         throw new Error('ID utilisateur non trouvé');
       }
 
-      const baseUrl = process.env.REACT_APP_API_URL || 'http://localhost:8080';
       const response = await axios.get(`${baseUrl}/api/users/${userId}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -116,11 +100,11 @@ function History() {
         balance: parsedUserData.balance || parsedUserData.userData?.balance || 0
       });
     }
-  };
+  }, [baseUrl]);
 
-  const fetchDeclarations = async () => {
+  // Récupération des déclarations
+  const fetchDeclarations = useCallback(async () => {
     const token = localStorage.getItem('token');
-    const baseUrl = process.env.REACT_APP_API_URL || 'http://localhost:8080';
 
     try {
       const response = await axios.get(`${baseUrl}/api/declarations/user`, {
@@ -131,8 +115,7 @@ function History() {
         const declarationsData = response.data.data || [];
         setDeclarations(declarationsData);
         
-        // Conversion en format transaction uniforme
-        const declarationTransactions = declarationsData.map(decl => ({
+        return declarationsData.map(decl => ({
           id: `decl_${decl.id}`,
           originalId: decl.id,
           type: 'declaration',
@@ -141,27 +124,26 @@ function History() {
           amount: decl.montant,
           date: decl.dateSoumission || decl.createdAt,
           status: decl.status,
-          reference: `DECL-${decl.id}`,
+          reference: `DECL-${String(decl.id).padStart(6, '0')}`,
           details: {
             periode: decl.periode,
             contribuable: decl.contribuable,
             agent: decl.agent,
-            deadlineDate: decl.deadlineDate
+            deadlineDate: decl.deadlineDate,
+            observations: decl.observations
           }
         }));
-        
-        return declarationTransactions;
       }
       return [];
     } catch (err) {
       console.error('Erreur récupération déclarations:', err);
       return [];
     }
-  };
+  }, [baseUrl]);
 
-  const fetchPayments = async () => {
+  // Récupération des paiements
+  const fetchPayments = useCallback(async () => {
     const token = localStorage.getItem('token');
-    const baseUrl = process.env.REACT_APP_API_URL || 'http://localhost:8080';
 
     try {
       const userId = userData.id;
@@ -175,8 +157,7 @@ function History() {
         const paymentsData = response.data.data || [];
         setPayments(paymentsData);
         
-        // Conversion en format transaction uniforme
-        const paymentTransactions = paymentsData.map(payment => ({
+        return paymentsData.map(payment => ({
           id: `payment_${payment.id}`,
           originalId: payment.id,
           type: 'payment',
@@ -185,90 +166,85 @@ function History() {
           amount: payment.paymentAmount,
           date: payment.dateValidation || payment.dateCreation,
           status: payment.status,
-          reference: payment.reference || `PAY-${payment.id}`,
+          reference: payment.reference || `PAY-${String(payment.id).padStart(6, '0')}`,
           details: {
             declarationId: payment.declaration?.id,
             paymentMethod: getPaymentMethod(payment.typeImpot),
             processingDate: payment.dateValidation,
-            creationDate: payment.dateCreation
+            creationDate: payment.dateCreation,
+            transactionId: payment.transactionId
           }
         }));
-        
-        return paymentTransactions;
       }
       return [];
     } catch (err) {
       console.error('Erreur récupération paiements:', err);
       return [];
     }
-  };
+  }, [baseUrl, userData.id, getPaymentMethod]);
 
-  const combineTransactions = async () => {
-    const declarationTransactions = await fetchDeclarations();
-    const paymentTransactions = await fetchPayments();
-    
-    const combined = [...declarationTransactions, ...paymentTransactions];
-    setAllTransactions(combined);
-  };
-
-  // Exécuter la combinaison après avoir récupéré les données utilisateur
-  useEffect(() => {
-    if (userData.id) {
-      combineTransactions();
+  // Combinaison des transactions
+  const combineTransactions = useCallback(async () => {
+    try {
+      const [declarationTransactions, paymentTransactions] = await Promise.all([
+        fetchDeclarations(),
+        fetchPayments()
+      ]);
+      
+      const combined = [...declarationTransactions, ...paymentTransactions];
+      setAllTransactions(combined);
+    } catch (err) {
+      console.error('Erreur combinaison transactions:', err);
+      setError('Erreur lors de la récupération des transactions');
     }
-  }, [userData.id]);
+  }, [fetchDeclarations, fetchPayments]);
 
-  const getPaymentMethod = (typeImpot) => {
-    const methods = {
-      'TVA': 'Mobile Money',
-      'IRSA': 'Banque',
-      'IS': 'Espèces',
-      'IR': 'Virement'
-    };
-    return methods[typeImpot] || 'Système intégré';
-  };
-
-  const applyFilters = () => {
+  // Application des filtres - DÉCLARATION AVANT LE USEMEMO
+  const applyFilters = useCallback(() => {
     let filtered = [...allTransactions];
 
     // Filtre par onglet
-    if (selectedTab !== 'all') {
-      filtered = filtered.filter(transaction => transaction.type === selectedTab);
+    if (selectedTab === 'declarations') {
+      filtered = filtered.filter(t => t.type === 'declaration');
+    } else if (selectedTab === 'payments') {
+      filtered = filtered.filter(t => t.type === 'payment');
     }
 
     // Filtre par recherche
-    if (searchTerm) {
-      const term = searchTerm.toLowerCase();
+    if (searchTerm.trim()) {
+      const term = searchTerm.toLowerCase().trim();
       filtered = filtered.filter(transaction =>
         transaction.description.toLowerCase().includes(term) ||
         transaction.category.toLowerCase().includes(term) ||
-        transaction.reference.toLowerCase().includes(term)
+        transaction.reference.toLowerCase().includes(term) ||
+        (transaction.details?.contribuable && 
+         transaction.details.contribuable.toLowerCase().includes(term))
       );
     }
 
     // Filtre par statut
     if (selectedStatus !== 'all') {
-      filtered = filtered.filter(transaction => transaction.status === selectedStatus);
+      filtered = filtered.filter(t => t.status === selectedStatus);
     }
 
-    // Filtre par type
+    // Filtre par type d'impôt
     if (selectedType !== 'all') {
-      filtered = filtered.filter(transaction => transaction.category === selectedType);
+      filtered = filtered.filter(t => t.category === selectedType);
     }
 
-    // Filtre par date
+    // Filtre par plage de dates
     if (dateRange.start) {
-      filtered = filtered.filter(transaction => 
-        new Date(transaction.date) >= new Date(dateRange.start)
-      );
+      const startDate = new Date(dateRange.start);
+      startDate.setHours(0, 0, 0, 0);
+      filtered = filtered.filter(t => new Date(t.date) >= startDate);
     }
     if (dateRange.end) {
-      filtered = filtered.filter(transaction => 
-        new Date(transaction.date) <= new Date(dateRange.end)
-      );
+      const endDate = new Date(dateRange.end);
+      endDate.setHours(23, 59, 59, 999);
+      filtered = filtered.filter(t => new Date(t.date) <= endDate);
     }
 
-    // Tri
+    // Tri des résultats
     filtered.sort((a, b) => {
       let comparison = 0;
       
@@ -277,13 +253,16 @@ function History() {
           comparison = new Date(a.date) - new Date(b.date);
           break;
         case 'amount':
-          comparison = a.amount - b.amount;
+          comparison = (a.amount || 0) - (b.amount || 0);
           break;
         case 'type':
           comparison = a.type.localeCompare(b.type);
           break;
         case 'status':
           comparison = a.status.localeCompare(b.status);
+          break;
+        case 'category':
+          comparison = a.category.localeCompare(b.category);
           break;
         default:
           comparison = new Date(a.date) - new Date(b.date);
@@ -292,49 +271,125 @@ function History() {
       return sortOrder === 'desc' ? -comparison : comparison;
     });
 
-    setFilteredTransactions(filtered);
-  };
+    return filtered;
+  }, [allTransactions, selectedTab, searchTerm, selectedStatus, selectedType, dateRange, sortBy, sortOrder]);
 
-  const formatCurrency = (amount) => {
+  // Application des filtres quand les données changent - MAINTENANT APRÈS LA DÉCLARATION
+  const filteredTransactions = useMemo(() => {
+    return applyFilters();
+  }, [applyFilters]);
+
+  // Initialisation complète
+  const initializeHistory = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      await fetchUserData();
+    } catch (err) {
+      console.error('Erreur lors du chargement de l\'historique:', err);
+      setError('Impossible de charger vos données. Veuillez réessayer.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [fetchUserData]);
+
+  // Récupération des données au chargement
+  useEffect(() => {
+    initializeHistory();
+  }, [initializeHistory]);
+
+  // Combinaison des transactions après récupération des données utilisateur
+  useEffect(() => {
+    if (userData.id) {
+      combineTransactions();
+    }
+  }, [userData.id, combineTransactions]);
+
+  // Réinitialisation de la page lors du changement de filtres
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [filteredTransactions.length]);
+
+  // Formatage de la monnaie
+  const formatCurrency = useCallback((amount) => {
     if (amount === null || amount === undefined || isNaN(amount)) {
       return '0,00 Ar';
     }
     return new Intl.NumberFormat('fr-FR', {
-      style: 'currency',
-      currency: 'MGA',
-      minimumFractionDigits: 2
-    }).format(amount);
-  };
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    }).format(amount) + ' Ar';
+  }, []);
 
-  const formatDate = (dateString) => {
+  // Formatage de la date
+  const formatDate = useCallback((dateString) => {
     if (!dateString) return 'N/A';
-    return new Date(dateString).toLocaleDateString('fr-FR', {
+    const date = new Date(dateString);
+    return date.toLocaleDateString('fr-FR', {
       year: 'numeric',
-      month: 'short',
+      month: 'long',
       day: '2-digit'
     });
-  };
+  }, []);
 
-  const formatDateTime = (dateString) => {
+  // Formatage date et heure
+  const formatDateTime = useCallback((dateString) => {
     if (!dateString) return 'N/A';
-    return new Date(dateString).toLocaleString('fr-FR', {
+    const date = new Date(dateString);
+    return date.toLocaleString('fr-FR', {
       year: 'numeric',
-      month: 'short',
+      month: 'long',
       day: '2-digit',
       hour: '2-digit',
       minute: '2-digit'
     });
-  };
+  }, []);
 
-  const getStatusBadge = (status, type) => {
+  // Badge de statut
+  const getStatusBadge = useCallback((status) => {
     const statusConfig = {
-      'en_attente': { icon: FaClock, color: '#f39c12', text: 'En attente', bg: 'rgba(243, 156, 18, 0.1)' },
-      'validee': { icon: FaCheckCircle, color: '#27ae60', text: 'Validée', bg: 'rgba(39, 174, 96, 0.1)' },
-      'payee': { icon: FaCheckCircle, color: '#2ecc71', text: 'Payée', bg: 'rgba(46, 204, 113, 0.1)' },
-      'confirme': { icon: FaCheckCircle, color: '#27ae60', text: 'Confirmé', bg: 'rgba(39, 174, 96, 0.1)' },
-      'rejetee': { icon: FaExclamationTriangle, color: '#e74c3c', text: 'Rejetée', bg: 'rgba(231, 76, 60, 0.1)' },
-      'echec': { icon: FaExclamationTriangle, color: '#e74c3c', text: 'Échec', bg: 'rgba(231, 76, 60, 0.1)' },
-      'brouillon': { icon: FaFileAlt, color: '#95a5a6', text: 'Brouillon', bg: 'rgba(149, 165, 166, 0.1)' }
+      'en_attente': { 
+        icon: FaClock, 
+        color: '#f59e0b', 
+        text: 'En attente', 
+        bg: 'rgba(245, 158, 11, 0.15)' 
+      },
+      'validee': { 
+        icon: FaCheckCircle, 
+        color: '#10b981', 
+        text: 'Validée', 
+        bg: 'rgba(16, 185, 129, 0.15)' 
+      },
+      'payee': { 
+        icon: FaCheckCircle, 
+        color: '#059669', 
+        text: 'Payée', 
+        bg: 'rgba(5, 150, 105, 0.15)' 
+      },
+      'confirme': { 
+        icon: FaCheckCircle, 
+        color: '#10b981', 
+        text: 'Confirmé', 
+        bg: 'rgba(16, 185, 129, 0.15)' 
+      },
+      'rejetee': { 
+        icon: FaExclamationTriangle, 
+        color: '#ef4444', 
+        text: 'Rejetée', 
+        bg: 'rgba(239, 68, 68, 0.15)' 
+      },
+      'echec': { 
+        icon: FaExclamationTriangle, 
+        color: '#ef4444', 
+        text: 'Échec', 
+        bg: 'rgba(239, 68, 68, 0.15)' 
+      },
+      'brouillon': { 
+        icon: FaFileAlt, 
+        color: '#64748b', 
+        text: 'Brouillon', 
+        bg: 'rgba(100, 116, 139, 0.15)' 
+      }
     };
 
     const config = statusConfig[status] || statusConfig['en_attente'];
@@ -346,19 +401,21 @@ function History() {
         style={{ 
           color: config.color,
           backgroundColor: config.bg,
-          border: `1px solid ${config.color}30`
+          borderColor: config.color
         }}
       >
         <StatusIcon /> {config.text}
       </span>
     );
-  };
+  }, []);
 
-  const getTypeIcon = (type) => {
+  // Icône selon le type
+  const getTypeIcon = useCallback((type) => {
     return type === 'declaration' ? FaFileAlt : FaMoneyBillWave;
-  };
+  }, []);
 
-  const clearFilters = () => {
+  // Réinitialisation des filtres
+  const clearFilters = useCallback(() => {
     setSearchTerm('');
     setSelectedStatus('all');
     setSelectedType('all');
@@ -366,9 +423,69 @@ function History() {
     setSortBy('date');
     setSortOrder('desc');
     setCurrentPage(1);
-  };
+  }, []);
 
-  const exportData = async (format) => {
+  // Export CSV
+  const exportToCSV = useCallback((data) => {
+    const headers = ['Type', 'Catégorie', 'Description', 'Montant', 'Date', 'Statut', 'Référence'];
+    const rows = data.map(t => [
+      t.type === 'declaration' ? 'Déclaration' : 'Paiement',
+      t.category,
+      t.description,
+      t.amount || 0,
+      formatDate(t.date),
+      t.status,
+      t.reference
+    ]);
+
+    const csvContent = [
+      headers.join(';'),
+      ...rows.map(row => row.map(cell => `"${cell}"`).join(';'))
+    ].join('\n');
+
+    const BOM = '\uFEFF';
+    const blob = new Blob([BOM + csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    const filename = `historique_${new Date().toISOString().split('T')[0]}.csv`;
+    
+    link.href = URL.createObjectURL(blob);
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(link.href);
+  }, [formatDate]);
+
+  // Export JSON
+  const exportToJSON = useCallback((data) => {
+    const exportData = data.map(t => ({
+      type: t.type === 'declaration' ? 'Déclaration' : 'Paiement',
+      categorie: t.category,
+      description: t.description,
+      montant: t.amount,
+      date: t.date,
+      statut: t.status,
+      reference: t.reference,
+      details: t.details
+    }));
+
+    const blob = new Blob([JSON.stringify(exportData, null, 2)], { 
+      type: 'application/json' 
+    });
+    const link = document.createElement('a');
+    const filename = `historique_${new Date().toISOString().split('T')[0]}.json`;
+    
+    link.href = URL.createObjectURL(blob);
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(link.href);
+  }, []);
+
+  // Export des données
+  const exportData = useCallback(async (format) => {
+    setIsExporting(true);
     try {
       const dataToExport = filteredTransactions;
       
@@ -380,46 +497,20 @@ function History() {
     } catch (err) {
       console.error('Erreur lors de l\'export:', err);
       setError('Erreur lors de l\'export des données');
+    } finally {
+      setTimeout(() => setIsExporting(false), 1000);
     }
-  };
+  }, [filteredTransactions, exportToCSV, exportToJSON]);
 
-  const exportToCSV = (data) => {
-    const csvContent = [
-      ['Type', 'Catégorie', 'Description', 'Montant', 'Date', 'Statut', 'Référence'],
-      ...data.map(transaction => [
-        transaction.type === 'declaration' ? 'Déclaration' : 'Paiement',
-        transaction.category,
-        transaction.description,
-        transaction.amount,
-        formatDate(transaction.date),
-        transaction.status,
-        transaction.reference
-      ])
-    ].map(row => row.join(',')).join('\n');
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = `historique_${new Date().toISOString().split('T')[0]}.csv`;
-    link.click();
-  };
-
-  const exportToJSON = (data) => {
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = `historique_${new Date().toISOString().split('T')[0]}.json`;
-    link.click();
-  };
-
-  const generateInvoicePDF = async (transaction) => {
+  // Génération de facture PDF
+  const generateInvoicePDF = useCallback(async (transaction) => {
     if (transaction.type !== 'payment' || transaction.status !== 'confirme') {
       setError('Facture disponible uniquement pour les paiements confirmés');
+      setTimeout(() => setError(null), 3000);
       return;
     }
 
     const token = localStorage.getItem('token');
-    const baseUrl = process.env.REACT_APP_API_URL || 'http://localhost:8080';
 
     try {
       const response = await axios.get(
@@ -430,19 +521,22 @@ function History() {
         }
       );
 
-      const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
+      const url = window.URL.createObjectURL(
+        new Blob([response.data], { type: 'application/pdf' })
+      );
       const link = document.createElement('a');
       link.href = url;
       link.setAttribute('download', `Facture_${transaction.reference}.pdf`);
       document.body.appendChild(link);
       link.click();
-      link.remove();
+      document.body.removeChild(link);
       window.URL.revokeObjectURL(url);
     } catch (err) {
       console.error('Erreur génération facture:', err);
       setError(err.response?.data?.message || 'Erreur lors de la génération de la facture');
+      setTimeout(() => setError(null), 5000);
     }
-  };
+  }, [baseUrl]);
 
   // Pagination
   const totalPages = Math.ceil(filteredTransactions.length / itemsPerPage);
@@ -450,12 +544,50 @@ function History() {
   const endIndex = startIndex + itemsPerPage;
   const currentTransactions = filteredTransactions.slice(startIndex, endIndex);
 
-  const goToPage = (page) => {
+  const goToPage = useCallback((page) => {
     setCurrentPage(Math.max(1, Math.min(page, totalPages)));
-  };
+  }, [totalPages]);
 
-  const dismissError = () => setError(null);
+  // Gestion des pages de pagination à afficher
+  const getPaginationRange = useCallback(() => {
+    const range = [];
+    const maxButtons = 7;
+    
+    if (totalPages <= maxButtons) {
+      for (let i = 1; i <= totalPages; i++) {
+        range.push(i);
+      }
+    } else {
+      if (currentPage <= 3) {
+        for (let i = 1; i <= 5; i++) range.push(i);
+        range.push('ellipsis');
+        range.push(totalPages);
+      } else if (currentPage >= totalPages - 2) {
+        range.push(1);
+        range.push('ellipsis');
+        for (let i = totalPages - 4; i <= totalPages; i++) range.push(i);
+      } else {
+        range.push(1);
+        range.push('ellipsis');
+        for (let i = currentPage - 1; i <= currentPage + 1; i++) range.push(i);
+        range.push('ellipsis');
+        range.push(totalPages);
+      }
+    }
+    
+    return range;
+  }, [currentPage, totalPages]);
 
+  // Changement du nombre d'éléments par page
+  const handleItemsPerPageChange = useCallback((newValue) => {
+    setItemsPerPage(Number(newValue));
+    setCurrentPage(1);
+  }, []);
+
+  // Fermeture de l'erreur
+  const dismissError = useCallback(() => setError(null), []);
+
+  // Chargement
   if (isLoading) {
     return (
       <div className="history-loading">
@@ -480,12 +612,12 @@ function History() {
               <h1>
                 <FaHistory /> Historique des transactions
               </h1>
-              <p>Consultez l'historique complet de vos déclarations et paiements</p>
+              <p>Consultez l'historique complet de vos déclarations et paiements fiscaux</p>
             </div>
             <div className="header-stats">
               <div className="stat-item">
-                <span className="stat-label">Total transactions</span>
-                <span className="stat-value">{filteredTransactions.length}</span>
+                <span className="stat-label">Transactions</span>
+                <span className="stat-value">{allTransactions.length}</span>
               </div>
               <div className="stat-item">
                 <span className="stat-label">Solde actuel</span>
@@ -496,20 +628,22 @@ function History() {
         </motion.div>
 
         {/* Message d'erreur */}
-        {error && (
-          <motion.div
-            className="error-banner"
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-          >
-            <FaExclamationTriangle />
-            <span>{error}</span>
-            <button onClick={dismissError} title="Fermer">
-              <FaTimes />
-            </button>
-          </motion.div>
-        )}
+        <AnimatePresence>
+          {error && (
+            <motion.div
+              className="error-banner"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+            >
+              <FaExclamationTriangle />
+              <span>{error}</span>
+              <button onClick={dismissError} title="Fermer">
+                <FaTimes />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Onglets de navigation */}
         <motion.div 
@@ -550,7 +684,7 @@ function History() {
               <FaSearch className="search-icon" />
               <input
                 type="text"
-                placeholder="Rechercher par description, référence..."
+                placeholder="Rechercher par description, référence, contribuable..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="search-input"
@@ -561,23 +695,25 @@ function History() {
               className="filter-toggle-btn"
               onClick={() => setShowFilters(!showFilters)}
             >
-              <FaFilter /> Filtres {showFilters && '(Masquer)'}
+              <FaFilter /> {showFilters ? 'Masquer filtres' : 'Afficher filtres'}
             </button>
             
             <div className="export-controls">
               <button 
                 className="export-btn"
                 onClick={() => exportData('csv')}
+                disabled={isExporting}
                 title="Exporter en CSV"
               >
-                <FaDownload /> CSV
+                {isExporting ? <FaSpinner className="fa-spin" /> : <FaDownload />} CSV
               </button>
               <button 
                 className="export-btn"
                 onClick={() => exportData('json')}
+                disabled={isExporting}
                 title="Exporter en JSON"
               >
-                <FaDownload /> JSON
+                {isExporting ? <FaSpinner className="fa-spin" /> : <FaDownload />} JSON
               </button>
             </div>
           </div>
@@ -604,6 +740,7 @@ function History() {
                       <option value="confirme">Confirmé</option>
                       <option value="payee">Payée</option>
                       <option value="rejetee">Rejetée</option>
+                      <option value="echec">Échec</option>
                       <option value="brouillon">Brouillon</option>
                     </select>
                   </div>
@@ -650,6 +787,7 @@ function History() {
                       <option value="amount">Montant</option>
                       <option value="type">Type</option>
                       <option value="status">Statut</option>
+                      <option value="category">Catégorie</option>
                     </select>
                   </div>
 
@@ -667,7 +805,7 @@ function History() {
 
                 <div className="filters-actions">
                   <button className="clear-filters-btn" onClick={clearFilters}>
-                    Effacer les filtres
+                    <FaTimes /> Effacer les filtres
                   </button>
                   <span className="results-count">
                     {filteredTransactions.length} résultat(s) trouvé(s)
@@ -691,7 +829,7 @@ function History() {
               <h3>Aucune transaction trouvée</h3>
               <p>
                 {allTransactions.length === 0 
-                  ? "Vous n'avez encore aucune transaction."
+                  ? "Vous n'avez encore aucune transaction enregistrée."
                   : "Aucune transaction ne correspond à vos critères de recherche."
                 }
               </p>
@@ -743,7 +881,7 @@ function History() {
                           </span>
                         </div>
                         <div className="meta-right">
-                          {getStatusBadge(transaction.status, transaction.type)}
+                          {getStatusBadge(transaction.status)}
                         </div>
                       </div>
                     </div>
@@ -790,12 +928,13 @@ function History() {
                 <label>Éléments par page :</label>
                 <select 
                   value={itemsPerPage} 
-                  onChange={(e) => setItemsPerPage(Number(e.target.value))}
+                  onChange={(e) => handleItemsPerPageChange(e.target.value)}
                 >
                   <option value={5}>5</option>
                   <option value={10}>10</option>
                   <option value={20}>20</option>
                   <option value={50}>50</option>
+                  <option value={100}>100</option>
                 </select>
               </div>
             </div>
@@ -805,20 +944,14 @@ function History() {
                 className="pagination-btn"
                 onClick={() => goToPage(currentPage - 1)}
                 disabled={currentPage === 1}
+                title="Page précédente"
               >
                 <FaChevronLeft />
               </button>
               
-              {[...Array(totalPages)].map((_, index) => {
-                const page = index + 1;
-                const showPage = page === 1 || page === totalPages || 
-                                (page >= currentPage - 2 && page <= currentPage + 2);
-                
-                if (!showPage) {
-                  if (page === currentPage - 3 || page === currentPage + 3) {
-                    return <span key={page} className="pagination-ellipsis">...</span>;
-                  }
-                  return null;
+              {getPaginationRange().map((page, index) => {
+                if (page === 'ellipsis') {
+                  return <span key={`ellipsis-${index}`} className="pagination-ellipsis">...</span>;
                 }
                 
                 return (
@@ -836,6 +969,7 @@ function History() {
                 className="pagination-btn"
                 onClick={() => goToPage(currentPage + 1)}
                 disabled={currentPage === totalPages}
+                title="Page suivante"
               >
                 <FaChevronRight />
               </button>
@@ -908,7 +1042,7 @@ function History() {
                       <div className="detail-row">
                         <span className="detail-label">Statut</span>
                         <span className="detail-value">
-                          {getStatusBadge(selectedTransaction.status, selectedTransaction.type)}
+                          {getStatusBadge(selectedTransaction.status)}
                         </span>
                       </div>
                       <div className="detail-row">
@@ -951,6 +1085,12 @@ function History() {
                                 </span>
                               </div>
                             )}
+                            {selectedTransaction.details.observations && (
+                              <div className="detail-row">
+                                <span className="detail-label">Observations</span>
+                                <span className="detail-value">{selectedTransaction.details.observations}</span>
+                              </div>
+                            )}
                           </>
                         )}
 
@@ -960,6 +1100,12 @@ function History() {
                               <div className="detail-row">
                                 <span className="detail-label">Mode de paiement</span>
                                 <span className="detail-value">{selectedTransaction.details.paymentMethod}</span>
+                              </div>
+                            )}
+                            {selectedTransaction.details.transactionId && (
+                              <div className="detail-row">
+                                <span className="detail-label">ID Transaction</span>
+                                <span className="detail-value">{selectedTransaction.details.transactionId}</span>
                               </div>
                             )}
                             {selectedTransaction.details.creationDate && (
@@ -982,7 +1128,7 @@ function History() {
                               <div className="detail-row">
                                 <span className="detail-label">Déclaration liée</span>
                                 <span className="detail-value">
-                                  DECL-{selectedTransaction.details.declarationId}
+                                  DECL-{String(selectedTransaction.details.declarationId).padStart(6, '0')}
                                 </span>
                               </div>
                             )}
